@@ -61,7 +61,8 @@ export function parseImporte(raw: unknown): number | null {
   s = s.replace(/euros?|eur|€/g, " ").replace(/aprox(\.|imadamente)?|unos|unas|sobre|alrededor de|cerca de|mas o menos|más o menos/g, " ");
   let mult = 1;
   if (/mill(o|ó)n(es)?|\d\s*m\b/.test(s)) { mult = 1_000_000; s = s.replace(/mill(o|ó)n(es)?|m\b/g, " "); }
-  else if (/\bmil\b|\d\s*k\b/.test(s)) { mult = 1_000; s = s.replace(/\bmil\b|k\b/g, " "); }
+  // 16/11/2026: tambien "200mil" (sin espacio)
+  else if (/\d\s*mil\b|\bmil\b|\d\s*k\b/.test(s)) { mult = 1_000; s = s.replace(/mil\b|k\b/g, " "); }
   const nums = s.match(/\d[\d.,\s]*\d|\d/g);
   if (!nums || nums.length !== 1) return null; // vacio o varios numeros (rango): no se adivina
   let n = nums[0].replace(/\s+/g, "");
@@ -78,6 +79,24 @@ export function parseImporte(raw: unknown): number | null {
   }
   const v = Number(n) * mult;
   return Number.isFinite(v) && n !== "" ? Math.round(v * 100) / 100 : null;
+}
+
+// 16/11/2026: valor de mercado escrito en miles ("250" = 250.000 €): por debajo de 1.000 se multiplica por 1.000
+export function valorEnMiles(n: number | null): number | null {
+  return n !== null && n > 0 && n < 1000 ? n * 1000 : n;
+}
+
+// 16/11/2026: valor de mercado. El formulario ofrece rangos ("100.000-200.000", "50.000€ - 100.000€",
+// "entre 150.000 y 200.000", "120.000 o 125.000"): se usa el punto medio (decision de Bruno). Cada extremo en miles si es < 1.000.
+export function parseValorMercado(raw: unknown): number | null {
+  const simple = parseImporte(raw);
+  if (simple !== null) return valorEnMiles(simple);
+  const s = clean(raw).toLowerCase().replace(/entre|de/g, " ");
+  const m = s.match(/^\D*?(\d[\d.,]*(?:\s*(?:mil|k|€|euros?))?)\s*(?:-|–|—|\ba\b|\by\b|\bo\b|hasta)\s*(\d[\d.,]*(?:\s*(?:mil|k|€|euros?))?)\D*$/);
+  if (!m) return null;
+  const a = valorEnMiles(parseImporte(m[1])), b = valorEnMiles(parseImporte(m[2]));
+  if (a === null || b === null || a <= 0 || b <= 0) return null;
+  return Math.round(((a + b) / 2) * 100) / 100;
 }
 
 // 12/11/2026: edad en texto libre ("45", "45 años", "tengo 45"). Un solo numero entero; si no, null.
@@ -157,7 +176,7 @@ Deno.serve(async (req) => {
       importe_inicial: parseImporte(b.importe_inicial),
       pagado: parseImporte(b.pagado),
       pendiente: parseImporte(b.pendiente),
-      valor_mercado: parseImporte(b.valor_mercado),
+      valor_mercado: parseValorMercado(b.valor_mercado),
     };
 
     // 12/11/2026: zona y edad (formulario "Embargados Nuevo")
