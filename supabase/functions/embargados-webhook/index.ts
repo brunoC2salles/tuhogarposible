@@ -23,6 +23,10 @@
 // Body (form-urlencoded o JSON): secret, meta_lead_id, nombre, email, telefono, importe_inicial, pagado, pendiente,
 //   meses_retraso, valor_mercado, y opcionales puede_pagar, situacion, zona, edad, campaign_name, form_id, created_time.
 // ?dry=1: calcula y devuelve el resultado sin guardar ni enviar.
+// 22/11/2026: tambien recibe los leads del formulario Tally "Soluciones para tu hipoteca y tu liquidez"
+//   (Make: "Tally - Embargados orgánicos", meta_lead_id = "tally_<submissionId>").
+//   Duplicado por persona: si el mismo telefono (ultimos 9 digitos) o el mismo correo ya entro en
+//   embargados_leads en los ultimos 90 dias (Meta o Tally), se descarta: no se crea ni se envia a Inmolender.
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -136,6 +140,27 @@ const norm = (v: unknown) =>
 export const enEjecucionHipotecaria = (situacion: unknown) =>
   norm(situacion).includes("en proceso de ejecucion hipotecaria");
 
+// 22/11/2026: duplicado por persona (regla de 90 dias)
+const DIAS_DUPLICADO = 90;
+export function ultimos9(x: unknown): string | null {
+  const d = clean(x).replace(/[^0-9]/g, "");
+  return d.length >= 9 ? d.slice(-9) : null;
+}
+async function duplicadoPorPersona(telefono: unknown, email: unknown) {
+  const tel = ultimos9(telefono);
+  const mail = clean(email).toLowerCase();
+  const filtros: string[] = [];
+  if (tel) filtros.push(`telefono.ilike."*${tel}"`);
+  if (mail && mail.includes("@") && mail !== CORREO_GENERICO) filtros.push(`email.ilike."${mail.replace(/"/g, "")}"`);
+  if (!filtros.length) return null;
+  const desde = new Date(Date.now() - DIAS_DUPLICADO * 864e5).toISOString();
+  const ex = await rest(
+    `embargados_leads?select=id,stage&created_at=gte.${encodeURIComponent(desde)}` +
+      `&or=${encodeURIComponent(`(${filtros.join(",")})`)}&order=created_at.asc&limit=1`,
+  );
+  return ex.length ? ex[0] : null;
+}
+
 const eur = (n: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 }).format(n) + " €";
 
 Deno.serve(async (req) => {
@@ -170,6 +195,17 @@ Deno.serve(async (req) => {
     if (metaId && !dry) {
       const ex = await rest(`embargados_leads?select=id,stage&meta_lead_id=eq.${encodeURIComponent(metaId)}`);
       if (ex.length) return json({ ok: true, duplicado: true, id: ex[0].id, stage: ex[0].stage });
+    }
+    // 22/11/2026: misma persona (telefono o correo) en los ultimos 90 dias -> se descarta
+    //   Si la comprobacion falla, el lead sigue su curso (no se pierde).
+    let errorDuplicado: string | null = null;
+    if (!dry) {
+      try {
+        const dup = await duplicadoPorPersona(b.telefono, b.email);
+        if (dup) return json({ ok: true, duplicado: true, motivo: "mismo teléfono o correo", id: dup.id, stage: dup.stage });
+      } catch (e) {
+        errorDuplicado = String((e as Error).message || e).slice(0, 200);
+      }
     }
 
     const valores = {
@@ -348,7 +384,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json({ ok: true, id: lead.id, stage: lead.stage, ...resultado, crm, spoki, inmolender });
+    return json({ ok: true, id: lead.id, stage: lead.stage, ...resultado, crm, spoki, inmolender, error_duplicado: errorDuplicado });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }
