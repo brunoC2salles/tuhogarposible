@@ -62,6 +62,8 @@ const clean = (v: unknown) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim();
 export function parseImporte(raw: unknown): number | null {
   let s = clean(raw).toLowerCase();
   if (!s) return null;
+  // 27/11/2026: apostrofo como separador de miles ("130'000", "87’000")
+  s = s.replace(/(\d)['’´`](?=\d{3}(?!\d))/g, "$1");
   s = s.replace(/euros?|eur|€/g, " ").replace(/aprox(\.|imadamente)?|unos|unas|sobre|alrededor de|cerca de|mas o menos|más o menos/g, " ");
   let mult = 1;
   if (/mill(o|ó)n(es)?|\d\s*m\b/.test(s)) { mult = 1_000_000; s = s.replace(/mill(o|ó)n(es)?|m\b/g, " "); }
@@ -92,11 +94,13 @@ export function valorEnMiles(n: number | null): number | null {
 
 // 16/11/2026: valor de mercado. El formulario ofrece rangos ("100.000-200.000", "50.000€ - 100.000€",
 // "entre 150.000 y 200.000", "120.000 o 125.000"): se usa el punto medio (decision de Bruno). Cada extremo en miles si es < 1.000.
+// 27/11/2026: tambien dos valores separados por "/" ("225000/ 250000") -> punto medio (decision de Bruno).
+//   "Más de 500.000" sigue valiendo 500.000 (decision de Bruno).
 export function parseValorMercado(raw: unknown): number | null {
   const simple = parseImporte(raw);
   if (simple !== null) return valorEnMiles(simple);
   const s = clean(raw).toLowerCase().replace(/entre|de/g, " ");
-  const m = s.match(/^\D*?(\d[\d.,]*(?:\s*(?:mil|k|€|euros?))?)\s*(?:-|–|—|\ba\b|\by\b|\bo\b|hasta)\s*(\d[\d.,]*(?:\s*(?:mil|k|€|euros?))?)\D*$/);
+  const m = s.match(/^\D*?(\d[\d.,']*(?:\s*(?:mil|k|€|euros?))?)\s*(?:-|–|—|\/|\ba\b|\by\b|\bo\b|hasta)\s*(\d[\d.,']*(?:\s*(?:mil|k|€|euros?))?)\D*$/);
   if (!m) return null;
   const a = valorEnMiles(parseImporte(m[1])), b = valorEnMiles(parseImporte(m[2]));
   if (a === null || b === null || a <= 0 || b <= 0) return null;
