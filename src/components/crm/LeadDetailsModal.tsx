@@ -30,6 +30,7 @@ import { useAgentes } from '@/hooks/useAgentes';
 import { useLeads } from '@/hooks/useLeads';
 import { LeadVisitsTab } from './LeadVisitsTab';
 import { LeadHistorial } from './LeadHistorial';
+import { LeadLlamadasTab } from './LeadLlamadasTab';
 
 interface LeadDetailsModalProps {
   open: boolean;
@@ -181,6 +182,7 @@ export const LeadDetailsModal = ({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1 h-auto">
           <TabsTrigger value="info" className="text-xs sm:text-sm">Info</TabsTrigger>
+          {lead.embargado && <TabsTrigger value="llamadas" className="text-xs sm:text-sm">Llamadas</TabsTrigger>}
           <TabsTrigger value="simulators" className="text-xs sm:text-sm">Simul.</TabsTrigger>
           <TabsTrigger value="enlaces" className="text-xs sm:text-sm">Enlaces ({externalLinks.length})</TabsTrigger>
           <TabsTrigger value="servicios" className="text-xs sm:text-sm">Servicios</TabsTrigger>
@@ -611,6 +613,12 @@ export const LeadDetailsModal = ({
             leadEmail={lead.email}
           />
         </TabsContent>
+
+        {lead.embargado && (
+          <TabsContent value="llamadas" className="space-y-4">
+            <LeadLlamadasTab leadId={lead.id} />
+          </TabsContent>
+        )}
 
         <TabsContent value="comentarios" className="space-y-4">
           <LeadComments leadId={lead.id} />
