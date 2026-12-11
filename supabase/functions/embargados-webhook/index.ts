@@ -165,6 +165,17 @@ async function duplicadoPorPersona(telefono: unknown, email: unknown) {
   return ex.length ? ex[0] : null;
 }
 
+// 11/12/2026: horario de envío a Inmolender (el WhatsApp de bienvenida sale en cuanto se crea la tarjeta):
+// lunes a sábado, de 8:00 a 20:59 en Madrid. Misma regla que public.thp_en_horario_inmolender.
+export function enHorarioInmolender(fecha = new Date()): boolean {
+  const partes = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", hourCycle: "h23",
+  }).formatToParts(fecha);
+  const dia = partes.find((p) => p.type === "weekday")?.value;
+  const hora = Number(partes.find((p) => p.type === "hour")?.value);
+  return dia !== "Sun" && hora >= 8 && hora < 21;
+}
+
 const eur = (n: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 }).format(n) + " €";
 
 Deno.serve(async (req) => {
@@ -353,38 +364,69 @@ Deno.serve(async (req) => {
     }
 
     // 03/11/2026: apto -> planilla "embargados a inmolender" (independiente de Spoki)
+    // 11/12/2026: solo se envía en horario (lunes a sábado, 8:00-21:00 de Madrid) y si no hay cola.
+    //   Si no, queda en cola (embargados_leads.inmolender_pendiente) y la manda el cron
+    //   "embargados-cola-inmolender-5min" (public.enviar_cola_embargados_inmolender), de uno en uno cada 5 minutos.
     let inmolender: unknown = null;
     if (cualificado && cfg.embargados_inmolender_url) {
-      try {
-        const r = await fetch(cfg.embargados_inmolender_url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(20000),
-          body: JSON.stringify({
-            nombre,
-            telefono: telefonoInmolender(clean(b.telefono)),
-            correo: clean(b.email) || CORREO_GENERICO,
-            puede_pagar: clean(b.puede_pagar),
-            situacion: clean(b.situacion),
-            importe_inicial: clean(b.importe_inicial),
-            pagado: clean(b.pagado),
-            pendiente: clean(b.pendiente),
-            meses_retraso: clean(b.meses_retraso),
-            valor_mercado: clean(b.valor_mercado),
-            // 11/11/2026: planilla "embargados a inmolender v2" (columnas de operación):
-            // Precio vivienda = valor de mercado y Max a Financiar = capital pendiente, en número; 0 si no se pudo leer
-            precio_vivienda: valores.valor_mercado ?? 0,
-            max_a_financiar: valores.pendiente ?? 0,
-            // 12/11/2026: Zona = respuesta real "¿Dónde vives actualmente?"; Plazo = 75 - edad (20 sin edad valida)
-            zona,
-            edad: edad ?? "",
-            plazo,
-            lead_id: lead.id,
-          }),
-        });
-        inmolender = { status: r.status };
-      } catch (e) {
-        inmolender = { error: String(e) };
+      const payload = {
+        nombre,
+        telefono: telefonoInmolender(clean(b.telefono)),
+        correo: clean(b.email) || CORREO_GENERICO,
+        puede_pagar: clean(b.puede_pagar),
+        situacion: clean(b.situacion),
+        importe_inicial: clean(b.importe_inicial),
+        pagado: clean(b.pagado),
+        pendiente: clean(b.pendiente),
+        meses_retraso: clean(b.meses_retraso),
+        valor_mercado: clean(b.valor_mercado),
+        // 11/11/2026: planilla "embargados a inmolender v2" (columnas de operación):
+        // Precio vivienda = valor de mercado y Max a Financiar = capital pendiente, en número; 0 si no se pudo leer
+        precio_vivienda: valores.valor_mercado ?? 0,
+        max_a_financiar: valores.pendiente ?? 0,
+        // 12/11/2026: Zona = respuesta real "¿Dónde vives actualmente?"; Plazo = 75 - edad (20 sin edad valida)
+        zona,
+        edad: edad ?? "",
+        plazo,
+        lead_id: lead.id,
+      };
+      let enCola = !enHorarioInmolender();
+      if (!enCola) {
+        try {
+          const cola = await rest("embargados_leads?select=id&inmolender_pendiente=eq.true&limit=1");
+          enCola = cola.length > 0;
+        } catch { enCola = false; }
+      }
+      if (enCola) {
+        try {
+          await rest(`embargados_leads?id=eq.${lead.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              inmolender_payload: payload,
+              inmolender_pendiente: true,
+              inmolender_encolado_at: new Date().toISOString(),
+            }),
+          });
+          inmolender = { encolado: true };
+        } catch (e) {
+          inmolender = { error: `No se pudo encolar: ${String((e as Error).message || e).slice(0, 200)}` };
+        }
+      } else {
+        try {
+          const r = await fetch(cfg.embargados_inmolender_url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(20000),
+            body: JSON.stringify(payload),
+          });
+          inmolender = { status: r.status };
+          await rest(`embargados_leads?id=eq.${lead.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ inmolender_payload: payload, inmolender_enviado_at: new Date().toISOString() }),
+          }).catch(() => {});
+        } catch (e) {
+          inmolender = { error: String(e) };
+        }
       }
     }
 
