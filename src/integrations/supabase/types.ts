@@ -20,6 +20,7 @@ export type Database = {
           migrated_at: string | null
           old_stage: Database["public"]["Enums"]["lead_stage"] | null
         }
+        ComputedFields: never
         Insert: {
           id?: string | null
           migrated_at?: string | null
@@ -41,6 +42,7 @@ export type Database = {
           updated_at: string | null
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -71,6 +73,7 @@ export type Database = {
           remaining: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           created_at?: string
@@ -112,6 +115,7 @@ export type Database = {
           region: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -148,6 +152,7 @@ export type Database = {
           updated_at: string
           weekday: number
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           created_at?: string
@@ -176,57 +181,6 @@ export type Database = {
           },
         ]
       }
-      agent_variable_costs: {
-        Row: {
-          agent_id: string
-          amount: number
-          created_at: string | null
-          description: string
-          id: string
-          invoice_id: string | null
-          paid_at: string | null
-          status: string
-          updated_at: string | null
-        }
-        Insert: {
-          agent_id: string
-          amount: number
-          created_at?: string | null
-          description: string
-          id?: string
-          invoice_id?: string | null
-          paid_at?: string | null
-          status?: string
-          updated_at?: string | null
-        }
-        Update: {
-          agent_id?: string
-          amount?: number
-          created_at?: string | null
-          description?: string
-          id?: string
-          invoice_id?: string | null
-          paid_at?: string | null
-          status?: string
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "agent_variable_costs_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "agent_variable_costs_invoice_id_fkey"
-            columns: ["invoice_id"]
-            isOneToOne: false
-            referencedRelation: "product_invoices"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       bitrix_dispatches: {
         Row: {
           agent_id: string | null
@@ -239,6 +193,7 @@ export type Database = {
           send_count: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agent_id?: string | null
           created_at?: string
@@ -278,106 +233,12 @@ export type Database = {
           },
         ]
       }
-      despesas_operacionais: {
-        Row: {
-          agente_id: string | null
-          categoria: string
-          comprovante_url: string | null
-          created_at: string | null
-          created_by: string | null
-          data_despesa: string
-          descricao: string
-          id: string
-          metodo_pagamento: string | null
-          notas: string | null
-          updated_at: string | null
-          valor: number
-        }
-        Insert: {
-          agente_id?: string | null
-          categoria: string
-          comprovante_url?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          data_despesa: string
-          descricao: string
-          id?: string
-          metodo_pagamento?: string | null
-          notas?: string | null
-          updated_at?: string | null
-          valor: number
-        }
-        Update: {
-          agente_id?: string | null
-          categoria?: string
-          comprovante_url?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          data_despesa?: string
-          descricao?: string
-          id?: string
-          metodo_pagamento?: string | null
-          notas?: string | null
-          updated_at?: string | null
-          valor?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "despesas_operacionais_agente_id_fkey"
-            columns: ["agente_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      document_templates: {
-        Row: {
-          activo: boolean | null
-          created_at: string | null
-          created_by: string | null
-          descripcion: string | null
-          file_path: string
-          file_size: number | null
-          id: string
-          mime_type: string | null
-          tipo: string
-          titulo: string
-          updated_at: string | null
-        }
-        Insert: {
-          activo?: boolean | null
-          created_at?: string | null
-          created_by?: string | null
-          descripcion?: string | null
-          file_path: string
-          file_size?: number | null
-          id?: string
-          mime_type?: string | null
-          tipo: string
-          titulo: string
-          updated_at?: string | null
-        }
-        Update: {
-          activo?: boolean | null
-          created_at?: string | null
-          created_by?: string | null
-          descripcion?: string | null
-          file_path?: string
-          file_size?: number | null
-          id?: string
-          mime_type?: string | null
-          tipo?: string
-          titulo?: string
-          updated_at?: string | null
-        }
-        Relationships: []
-      }
       embargados_acceso: {
         Row: {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -395,30 +256,41 @@ export type Database = {
           cualificado: boolean | null
           email: string | null
           id: string
+          inmolender_encolado_at: string | null
+          inmolender_enviado_at: string | null
+          inmolender_payload: Json | null
+          inmolender_pendiente: boolean
+          inmolender_request_id: number | null
           last_stage_change_at: string
           meta_lead_id: string | null
           motivo_descualificacion: string | null
           nombre_completo: string
           notas: string | null
-          respuestas: Json
+          respuestas: NonNullable<Json>
           source: string
           spoki_enviado_at: string | null
           stage: Database["public"]["Enums"]["embargados_stage"]
           telefono: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ciudad?: string | null
           created_at?: string
           cualificado?: boolean | null
           email?: string | null
           id?: string
+          inmolender_encolado_at?: string | null
+          inmolender_enviado_at?: string | null
+          inmolender_payload?: Json | null
+          inmolender_pendiente?: boolean
+          inmolender_request_id?: number | null
           last_stage_change_at?: string
           meta_lead_id?: string | null
           motivo_descualificacion?: string | null
           nombre_completo: string
           notas?: string | null
-          respuestas?: Json
+          respuestas?: NonNullable<Json>
           source?: string
           spoki_enviado_at?: string | null
           stage?: Database["public"]["Enums"]["embargados_stage"]
@@ -431,12 +303,17 @@ export type Database = {
           cualificado?: boolean | null
           email?: string | null
           id?: string
+          inmolender_encolado_at?: string | null
+          inmolender_enviado_at?: string | null
+          inmolender_payload?: Json | null
+          inmolender_pendiente?: boolean
+          inmolender_request_id?: number | null
           last_stage_change_at?: string
           meta_lead_id?: string | null
           motivo_descualificacion?: string | null
           nombre_completo?: string
           notas?: string | null
-          respuestas?: Json
+          respuestas?: NonNullable<Json>
           source?: string
           spoki_enviado_at?: string | null
           stage?: Database["public"]["Enums"]["embargados_stage"]
@@ -445,67 +322,37 @@ export type Database = {
         }
         Relationships: []
       }
-      faturacoes: {
+      inmolender_envios: {
         Row: {
-          agente_id: string | null
-          arquivo_fatura_url: string | null
-          cliente_nome: string | null
-          created_at: string | null
-          created_by: string | null
-          data_faturacao: string
-          descricao: string
-          id: string
-          lead_id: string | null
-          notas: string | null
-          numero_fatura: string | null
-          status: string | null
-          updated_at: string | null
-          valor: number
+          created_at: string
+          error: string | null
+          etapa: string | null
+          lead_id: string
+          status: string
+          updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          agente_id?: string | null
-          arquivo_fatura_url?: string | null
-          cliente_nome?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          data_faturacao: string
-          descricao: string
-          id?: string
-          lead_id?: string | null
-          notas?: string | null
-          numero_fatura?: string | null
-          status?: string | null
-          updated_at?: string | null
-          valor: number
+          created_at?: string
+          error?: string | null
+          etapa?: string | null
+          lead_id: string
+          status?: string
+          updated_at?: string
         }
         Update: {
-          agente_id?: string | null
-          arquivo_fatura_url?: string | null
-          cliente_nome?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          data_faturacao?: string
-          descricao?: string
-          id?: string
-          lead_id?: string | null
-          notas?: string | null
-          numero_fatura?: string | null
-          status?: string | null
-          updated_at?: string | null
-          valor?: number
+          created_at?: string
+          error?: string | null
+          etapa?: string | null
+          lead_id?: string
+          status?: string
+          updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "faturacoes_agente_id_fkey"
-            columns: ["agente_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "faturacoes_lead_id_fkey"
+            foreignKeyName: "inmolender_envios_lead_id_fkey"
             columns: ["lead_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "leads"
             referencedColumns: ["id"]
           },
@@ -521,6 +368,7 @@ export type Database = {
           lead_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           arquivo_nome?: string | null
           arquivo_url?: string | null
@@ -575,6 +423,7 @@ export type Database = {
           token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -664,6 +513,7 @@ export type Database = {
           updated_at: string
           viabilidade_sugerida: Json | null
         }
+        ComputedFields: never
         Insert: {
           analysis_input?: Json | null
           analysis_provider?: string
@@ -764,6 +614,7 @@ export type Database = {
           updated_at: string | null
           vida_laboral: boolean | null
         }
+        ComputedFields: never
         Insert: {
           arras_vivienda_no_bancaria?: boolean | null
           compra_acompanado?: boolean | null
@@ -850,6 +701,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -888,6 +740,7 @@ export type Database = {
           updated_at: string | null
           url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -933,6 +786,7 @@ export type Database = {
           stage_anterior: Database["public"]["Enums"]["lead_stage"] | null
           stage_nuevo: Database["public"]["Enums"]["lead_stage"]
         }
+        ComputedFields: never
         Insert: {
           changed_by: string
           created_at?: string
@@ -961,6 +815,75 @@ export type Database = {
           },
         ]
       }
+      lead_llamadas: {
+        Row: {
+          aprobada_at: string | null
+          aprobada_por: string | null
+          audio_mime: string | null
+          audio_path: string | null
+          created_at: string
+          created_by: string | null
+          duracion_seg: number | null
+          error: string | null
+          estado: string
+          ficha: string | null
+          id: string
+          inmolender_sync_at: string | null
+          lead_id: string
+          modelo: string | null
+          ruta_propuesta: string | null
+          transcripcion: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aprobada_at?: string | null
+          aprobada_por?: string | null
+          audio_mime?: string | null
+          audio_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          duracion_seg?: number | null
+          error?: string | null
+          estado?: string
+          ficha?: string | null
+          id?: string
+          inmolender_sync_at?: string | null
+          lead_id: string
+          modelo?: string | null
+          ruta_propuesta?: string | null
+          transcripcion?: string | null
+          updated_at?: string
+        }
+        Update: {
+          aprobada_at?: string | null
+          aprobada_por?: string | null
+          audio_mime?: string | null
+          audio_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          duracion_seg?: number | null
+          error?: string | null
+          estado?: string
+          ficha?: string | null
+          id?: string
+          inmolender_sync_at?: string | null
+          lead_id?: string
+          modelo?: string | null
+          ruta_propuesta?: string | null
+          transcripcion?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_llamadas_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_recomendaciones: {
         Row: {
           base: Json | null
@@ -974,8 +897,9 @@ export type Database = {
           ronda: number
           slugs: string[]
           stage_entrada_at: string
-          viviendas: Json
+          viviendas: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           base?: Json | null
           created_at?: string
@@ -988,7 +912,7 @@ export type Database = {
           ronda: number
           slugs?: string[]
           stage_entrada_at: string
-          viviendas?: Json
+          viviendas?: NonNullable<Json>
         }
         Update: {
           base?: Json | null
@@ -1002,7 +926,7 @@ export type Database = {
           ronda?: number
           slugs?: string[]
           stage_entrada_at?: string
-          viviendas?: Json
+          viviendas?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1028,6 +952,7 @@ export type Database = {
           tipo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           canal?: string | null
           created_at?: string
@@ -1091,6 +1016,7 @@ export type Database = {
           total: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           beneficios?: boolean | null
           client_address?: string | null
@@ -1166,6 +1092,7 @@ export type Database = {
           tiene_reserva: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agente_id: string
           created_at?: string
@@ -1215,6 +1142,9 @@ export type Database = {
           ciudad_interes: string | null
           created_at: string
           email: string
+          email_bienvenida_enviado_at: string | null
+          embargado: boolean
+          embargados_lead_id: string | null
           fecha_reunion: string | null
           hora_reunion: string | null
           hora_reunion_texto: string | null
@@ -1239,6 +1169,7 @@ export type Database = {
           zona_horaria_reunion: string | null
           zona_interes: string | null
         }
+        ComputedFields: never
         Insert: {
           agente_asignado_id?: string | null
           archivado_at?: string | null
@@ -1246,6 +1177,9 @@ export type Database = {
           ciudad_interes?: string | null
           created_at?: string
           email: string
+          email_bienvenida_enviado_at?: string | null
+          embargado?: boolean
+          embargados_lead_id?: string | null
           fecha_reunion?: string | null
           hora_reunion?: string | null
           hora_reunion_texto?: string | null
@@ -1277,6 +1211,9 @@ export type Database = {
           ciudad_interes?: string | null
           created_at?: string
           email?: string
+          email_bienvenida_enviado_at?: string | null
+          embargado?: boolean
+          embargados_lead_id?: string | null
           fecha_reunion?: string | null
           hora_reunion?: string | null
           hora_reunion_texto?: string | null
@@ -1309,6 +1246,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "leads_embargados_lead_id_fkey"
+            columns: ["embargados_lead_id"]
+            isOneToOne: true
+            referencedRelation: "embargados_leads"
+            referencedColumns: ["id"]
+          },
         ]
       }
       notifications: {
@@ -1323,6 +1267,7 @@ export type Database = {
           type: Database["public"]["Enums"]["notification_type"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1347,148 +1292,6 @@ export type Database = {
         }
         Relationships: []
       }
-      product_invoices: {
-        Row: {
-          agent_id: string | null
-          aplicar_iva: boolean | null
-          beneficios: boolean | null
-          client_address: string
-          client_company_name: string
-          client_dni_nif: string
-          client_email: string
-          comision_vivienda: boolean | null
-          comision_vivienda_percent: number | null
-          created_at: string | null
-          created_by: string | null
-          credito: boolean | null
-          credito_valor: number | null
-          descripcion_directa: string | null
-          hipoteca: boolean | null
-          hipoteca_percent: number | null
-          id: string
-          inspeccion_tecnica: boolean | null
-          invoice_number: string
-          iva_amount: number
-          iva_incluido: boolean | null
-          lead_id: string | null
-          lead_name: string
-          monto_directo: number | null
-          net_company: number | null
-          nota_simples: boolean | null
-          paid_at: string | null
-          payment_due_date: string | null
-          pdf_path: string | null
-          property_price: number | null
-          service_costs: Json | null
-          status: string | null
-          subtotal: number
-          tasaciones: boolean | null
-          total: number
-          total_service_cost: number | null
-          updated_at: string | null
-        }
-        Insert: {
-          agent_id?: string | null
-          aplicar_iva?: boolean | null
-          beneficios?: boolean | null
-          client_address: string
-          client_company_name: string
-          client_dni_nif: string
-          client_email: string
-          comision_vivienda?: boolean | null
-          comision_vivienda_percent?: number | null
-          created_at?: string | null
-          created_by?: string | null
-          credito?: boolean | null
-          credito_valor?: number | null
-          descripcion_directa?: string | null
-          hipoteca?: boolean | null
-          hipoteca_percent?: number | null
-          id?: string
-          inspeccion_tecnica?: boolean | null
-          invoice_number: string
-          iva_amount: number
-          iva_incluido?: boolean | null
-          lead_id?: string | null
-          lead_name: string
-          monto_directo?: number | null
-          net_company?: number | null
-          nota_simples?: boolean | null
-          paid_at?: string | null
-          payment_due_date?: string | null
-          pdf_path?: string | null
-          property_price?: number | null
-          service_costs?: Json | null
-          status?: string | null
-          subtotal: number
-          tasaciones?: boolean | null
-          total: number
-          total_service_cost?: number | null
-          updated_at?: string | null
-        }
-        Update: {
-          agent_id?: string | null
-          aplicar_iva?: boolean | null
-          beneficios?: boolean | null
-          client_address?: string
-          client_company_name?: string
-          client_dni_nif?: string
-          client_email?: string
-          comision_vivienda?: boolean | null
-          comision_vivienda_percent?: number | null
-          created_at?: string | null
-          created_by?: string | null
-          credito?: boolean | null
-          credito_valor?: number | null
-          descripcion_directa?: string | null
-          hipoteca?: boolean | null
-          hipoteca_percent?: number | null
-          id?: string
-          inspeccion_tecnica?: boolean | null
-          invoice_number?: string
-          iva_amount?: number
-          iva_incluido?: boolean | null
-          lead_id?: string | null
-          lead_name?: string
-          monto_directo?: number | null
-          net_company?: number | null
-          nota_simples?: boolean | null
-          paid_at?: string | null
-          payment_due_date?: string | null
-          pdf_path?: string | null
-          property_price?: number | null
-          service_costs?: Json | null
-          status?: string | null
-          subtotal?: number
-          tasaciones?: boolean | null
-          total?: number
-          total_service_cost?: number | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "product_invoices_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "product_invoices_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "product_invoices_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "leads"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       profiles: {
         Row: {
           activo: boolean
@@ -1503,6 +1306,7 @@ export type Database = {
           telefono: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean
           assignment_credit?: number
@@ -1531,48 +1335,6 @@ export type Database = {
         }
         Relationships: []
       }
-      training_videos: {
-        Row: {
-          activo: boolean | null
-          categoria: string
-          created_at: string | null
-          created_by: string | null
-          descripcion: string | null
-          duracion_minutos: number | null
-          id: string
-          orden: number | null
-          titulo: string
-          updated_at: string | null
-          url_embed: string
-        }
-        Insert: {
-          activo?: boolean | null
-          categoria: string
-          created_at?: string | null
-          created_by?: string | null
-          descripcion?: string | null
-          duracion_minutos?: number | null
-          id?: string
-          orden?: number | null
-          titulo: string
-          updated_at?: string | null
-          url_embed: string
-        }
-        Update: {
-          activo?: boolean | null
-          categoria?: string
-          created_at?: string | null
-          created_by?: string | null
-          descripcion?: string | null
-          duracion_minutos?: number | null
-          id?: string
-          orden?: number | null
-          titulo?: string
-          updated_at?: string | null
-          url_embed?: string
-        }
-        Relationships: []
-      }
       user_roles: {
         Row: {
           created_at: string | null
@@ -1580,6 +1342,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1612,6 +1375,7 @@ export type Database = {
           total: number | null
           zona: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           descripcion?: string | null
@@ -1657,6 +1421,7 @@ export type Database = {
           status: string
           webhook_url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           error_message?: string | null
@@ -1680,9 +1445,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      generate_document_token: { Args: never; Returns: string }
+      analiticos_tiempos: { Args: { p_desde?: string }; Returns: Json }
+      enviar_cola_embargados_inmolender: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      generate_document_token: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_agent_statistics: { Args: { agent_id: string }; Returns: Json }
-      get_next_invoice_number: { Args: never; Returns: string }
       get_user_role: {
         Args: { user_id: string }
         Returns: Database["public"]["Enums"]["user_role"]
@@ -1709,6 +1481,7 @@ export type Database = {
         Returns: string
       }
       puede_ver_embargados: { Args: { _uid: string }; Returns: boolean }
+      thp_en_horario_inmolender: { Args: { ts?: string }; Returns: boolean }
     }
     Enums: {
       embargados_stage:
@@ -1753,6 +1526,8 @@ export type Database = {
         | "vivienda_encontrada"
         | "documentacion_ok"
         | "firma_contrato"
+        | "inversores"
+        | "embargados"
       notification_type:
         | "new_lead"
         | "lead_stage_listo"
@@ -1941,6 +1716,8 @@ export const Constants = {
         "vivienda_encontrada",
         "documentacion_ok",
         "firma_contrato",
+        "inversores",
+        "embargados",
       ],
       notification_type: [
         "new_lead",
