@@ -104,8 +104,8 @@ export const useLeads = (options: UseLeadsOptions = {}) => {
           ...finalLeadData,
           agente_asignado_id: user.id,
           source: 'manual' as const,
-          // Lead manual entra em Buscando vivienda (Cualificado está oculto no frontend)
-          stage: 'buscando_vivienda' as const
+          // 19/12/2026: o kanban só tem Inversores / Embargados / Descualificados; lead manual entra em Embargados
+          stage: 'embargados' as const
         })
         .select()
         .single();
@@ -298,3 +298,5 @@ export const useLeads = (options: UseLeadsOptions = {}) => {
     toggleLlamadaRealizada,
   };
 };
+
+successfully downloaded text file (SHA: 2b9e41311eeae2602ecbbb2e226f7174c170bcf4)

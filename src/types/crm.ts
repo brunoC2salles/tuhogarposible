@@ -1,5 +1,5 @@
-export type LeadStage = 
-  | 'nuevo_lead' 
+export type LeadStage =
+  | 'nuevo_lead'
   | 'llamada'
   | 'buscando_vivienda'
   | 'vivienda_encontrada'
@@ -7,9 +7,11 @@ export type LeadStage =
   | 'tasacion_prevision'
   | 'firma_contrato'
   | 'informacion_riesgos'
-  | 'fein' 
+  | 'fein'
   | 'llamada_consultoria'
-  | 'descualificados';
+  | 'descualificados'
+  | 'inversores'
+  | 'embargados';
 
 export type LeadSource = 'formulario_web' | 'manual' | 'tidycal_webhook' | 'meta_ads' | 'tally';
 
@@ -92,7 +94,7 @@ export interface Lead {
   /** Llamada realizada (marca manual del agente/admin, 22/10/2026).
    *  Se mantiene al cambiar de etapa; los cambios quedan en lead_historico. */
   llamada_realizada?: boolean;
-  /** Etiqueta "Embargado": lead apto del formulario Embargados (09/11/2026).
+  /** Etiqueta "Embargado": lead del formulario Embargados (09/11/2026).
    *  No va a Inmolender desde el CRM (tiene su propia planilla), sin email de bienvenida ni Analíticos. */
   embargado?: boolean;
   embargados_lead_id?: string | null;
@@ -137,7 +139,9 @@ export const STAGE_LABELS: Record<LeadStage, string> = {
   informacion_riesgos: 'Documentación a Riesgos',
   fein: 'FEIN',
   llamada_consultoria: 'Avanzo con Unicaja',
-  descualificados: 'Descualificado'
+  descualificados: 'Descualificados',
+  inversores: 'Inversores',
+  embargados: 'Embargados'
 };
 
 // Etapas ocultas no frontend (decisão Bruno 27/10/2026): continuam existindo no banco
@@ -145,13 +149,10 @@ export const STAGE_LABELS: Record<LeadStage, string> = {
 // no kanban, no seletor de etapa, nos filtros nem nas contagens/métricas.
 export const HIDDEN_STAGES: LeadStage[] = ['nuevo_lead', 'llamada_consultoria'];
 
+// 19/12/2026 (decisão Bruno): o kanban passa a ter só 3 colunas — Inversores, Embargados e Descualificados.
+// As etapas antigas (buscando_vivienda ... fein) continuam existindo no banco, mas já não se mostram.
 export const STAGE_ORDER: LeadStage[] = [
-  'buscando_vivienda',
-  'vivienda_encontrada',
-  'documentacion_ok',
-  'tasacion_prevision',
-  'firma_contrato',
-  'informacion_riesgos',
-  'fein',
+  'inversores',
+  'embargados',
   'descualificados'
 ];

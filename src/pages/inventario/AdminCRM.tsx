@@ -3,11 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLeads } from '@/hooks/useLeads';
 import { useAgentes } from '@/hooks/useAgentes';
-import { Users, TrendingUp, CheckCircle, Download, Search, Kanban, Plus, CalendarCheck, PhoneOutgoing, Tag } from 'lucide-react';
+import { Users, TrendingUp, CheckCircle, Download, Kanban, Plus, MapPin } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { AgentLeadsKanbanModal } from '@/components/crm/AgentLeadsKanbanModal';
 import { AgentStatsModal } from '@/components/crm/AgentStatsModal';
@@ -20,26 +19,26 @@ import { downloadCSV } from '@/lib/csvExporter';
 import { format, startOfDay, startOfWeek, startOfMonth } from 'date-fns';
 import { toast } from 'sonner';
 import { Lead, LeadStage } from '@/types/crm';
-import { CallTimeFilter, matchesCallTime, matchesLeadSearch, tieneVivienda, tieneVisitaAgendada, tieneLlamadaRealizada, esEmbargado } from '@/lib/leadFilters';
 import { esZonaCastellon } from '@/lib/castellon';
 
 type PeriodOption = '30' | '90' | 'all';
 
-const STORAGE_KEY = 'admincrm.filters.v1';
+const STORAGE_KEY = 'admincrm.filters.v2';
 
-const loadStoredFilters = (): { period: PeriodOption; includeDisqualified: boolean } => {
+const loadStoredPeriod = (): PeriodOption => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        period: (['30', '90', 'all'].includes(parsed.period) ? parsed.period : '30') as PeriodOption,
-        includeDisqualified: !!parsed.includeDisqualified,
-      };
+      if (['30', '90', 'all'].includes(parsed.period)) return parsed.period as PeriodOption;
     }
   } catch {}
-  return { period: '30', includeDisqualified: false };
+  return '30';
 };
+
+// Normaliza texto para comparar zonas sin importar mayúsculas ni acentos
+const normalizarZona = (v?: string | null) =>
+  (v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
 interface AdminCRMProps {
   /** 'castellon' limita el kanban a leads de la provincia de Castellón */
@@ -49,22 +48,22 @@ interface AdminCRMProps {
 }
 
 const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
-  // Filtros de carga (lidos do localStorage para persistir entre sessões)
-  const initial = useMemo(() => loadStoredFilters(), []);
-  const [period, setPeriod] = useState<PeriodOption>(initial.period);
-  const [includeDisqualified, setIncludeDisqualified] = useState<boolean>(initial.includeDisqualified);
+  // Filtro de fecha (guardado no localStorage para persistir entre sesiones)
+  const [period, setPeriod] = useState<PeriodOption>(() => loadStoredPeriod());
+  // Filtro de zona (zona de interés del inversor / zona de la vivienda del embargado)
+  const [zonaFilter, setZonaFilter] = useState('');
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ period, includeDisqualified }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ period }));
     } catch {}
-  }, [period, includeDisqualified]);
+  }, [period]);
 
   const periodDays = period === 'all' ? null : Number(period);
 
   const { leads, updateLeadStage, updateLead, createLead, deleteLead, toggleVisitaAgendada, toggleLlamadaRealizada } = useLeads({
     periodDays,
-    includeDisqualified,
+    includeDisqualified: true,
   });
   const { agentes } = useAgentes();
 
@@ -72,12 +71,6 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
   const [agentStatsOpen, setAgentStatsOpen] = useState(false);
 
   // Kanban global state
-  const [kanbanSearch, setKanbanSearch] = useState('');
-  const [callTimeFilter, setCallTimeFilter] = useState<CallTimeFilter | null>(null);
-  const [viviendaFilter, setViviendaFilter] = useState<'si' | 'no' | null>(null);
-  const [visitaFilter, setVisitaFilter] = useState(false);
-  const [llamadaFilter, setLlamadaFilter] = useState(false);
-  const [embargadoFilter, setEmbargadoFilter] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [detailsLead, setDetailsLead] = useState<Lead | null>(null);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
@@ -90,29 +83,15 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
     if (scope === 'castellon') {
       result = result.filter(lead => esZonaCastellon(lead.zona_interes, lead.ciudad_interes));
     }
-    const q = kanbanSearch.trim().toLowerCase();
-    if (q) {
-      result = result.filter(lead => matchesLeadSearch(lead, q));
-    }
-    if (callTimeFilter) {
-      result = result.filter(lead => matchesCallTime(lead, callTimeFilter));
-    }
-    if (viviendaFilter === 'si') {
-      result = result.filter(lead => tieneVivienda(lead));
-    } else if (viviendaFilter === 'no') {
-      result = result.filter(lead => !tieneVivienda(lead));
-    }
-    if (visitaFilter) {
-      result = result.filter(lead => tieneVisitaAgendada(lead));
-    }
-    if (llamadaFilter) {
-      result = result.filter(lead => tieneLlamadaRealizada(lead));
-    }
-    if (embargadoFilter) {
-      result = result.filter(lead => esEmbargado(lead));
+    // Único filtro además de la fecha: zona (coincidencia parcial en zona o ciudad de interés)
+    const z = normalizarZona(zonaFilter);
+    if (z) {
+      result = result.filter(lead =>
+        normalizarZona(lead.zona_interes).includes(z) || normalizarZona(lead.ciudad_interes).includes(z)
+      );
     }
     return result;
-  }, [leads, kanbanSearch, callTimeFilter, viviendaFilter, visitaFilter, llamadaFilter, embargadoFilter, scope]);
+  }, [leads, zonaFilter, scope]);
 
   // Kanban handlers
   const handleKanbanStageChange = (leadId: string, newStage: LeadStage) => {
@@ -260,83 +239,13 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
                     <Users className="h-4 w-4 mr-2" />
                     Ver leads por agente
                   </Button>
-                  <div className="relative w-full sm:w-64">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Buscar por nombre, teléfono o ciudad..."
-                      value={kanbanSearch}
-                      onChange={e => setKanbanSearch(e.target.value)}
-                      className="pl-9"
-                    />
-                  </div>
                 </div>
               </div>
 
-              {/* Filtro por preferência de horário de llamada */}
-              <div className="flex items-center gap-2 flex-wrap pt-1">
-                <span className="text-sm text-muted-foreground">Llamada:</span>
-                {(
-                  [
-                    { key: 'manana', label: 'Mañana (hasta 13h)' },
-                    { key: 'tarde', label: 'Tarde (13h–16h)' },
-                    { key: 'noche', label: 'Noche (16h–21h)' },
-                  ] as { key: CallTimeFilter; label: string }[]
-                ).map(opt => (
-                  <Button
-                    key={opt.key}
-                    size="sm"
-                    variant={callTimeFilter === opt.key ? 'default' : 'outline'}
-                    onClick={() =>
-                      setCallTimeFilter(prev => (prev === opt.key ? null : opt.key))
-                    }
-                  >
-                    {opt.label}
-                  </Button>
-                ))}
-                <Button
-                  size="sm"
-                  variant={viviendaFilter === 'si' ? 'default' : 'outline'}
-                  onClick={() => setViviendaFilter(prev => (prev === 'si' ? null : 'si'))}
-                >
-                  Tiene Vivienda
-                </Button>
-                <Button
-                  size="sm"
-                  variant={viviendaFilter === 'no' ? 'default' : 'outline'}
-                  onClick={() => setViviendaFilter(prev => (prev === 'no' ? null : 'no'))}
-                >
-                  No Tiene Vivienda
-                </Button>
-                <Button
-                  size="sm"
-                  variant={visitaFilter ? 'default' : 'outline'}
-                  onClick={() => setVisitaFilter(prev => !prev)}
-                >
-                  <CalendarCheck className="h-4 w-4 mr-1" />
-                  Visita agendada
-                </Button>
-                <Button
-                  size="sm"
-                  variant={llamadaFilter ? 'default' : 'outline'}
-                  onClick={() => setLlamadaFilter(prev => !prev)}
-                >
-                  <PhoneOutgoing className="h-4 w-4 mr-1" />
-                  Llamada realizada
-                </Button>
-                <Button
-                  size="sm"
-                  variant={embargadoFilter ? 'default' : 'outline'}
-                  onClick={() => setEmbargadoFilter(prev => !prev)}
-                >
-                  <Tag className="h-4 w-4 mr-1" />
-                  Embargado
-                </Button>
-              </div>
-
-              {/* Linha de filtros de carga */}
+              {/* Filtros: solo fecha y zona */}
               <div className="flex items-center gap-4 flex-wrap pt-1">
                 <div className="flex items-center gap-2">
-                  <Label className="text-sm text-muted-foreground">Período:</Label>
+                  <Label className="text-sm text-muted-foreground">Fecha:</Label>
                   <Select value={period} onValueChange={(v) => setPeriod(v as PeriodOption)}>
                     <SelectTrigger className="h-8 w-[160px]">
                       <SelectValue />
@@ -349,17 +258,19 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
                   </Select>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Switch
-                    id="include-disq"
-                    checked={includeDisqualified}
-                    onCheckedChange={setIncludeDisqualified}
-                  />
-                  <Label htmlFor="include-disq" className="text-sm cursor-pointer">
-                    Incluir descualificados
-                  </Label>
+                  <Label className="text-sm text-muted-foreground">Zona:</Label>
+                  <div className="relative">
+                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Ciudad o provincia..."
+                      value={zonaFilter}
+                      onChange={e => setZonaFilter(e.target.value)}
+                      className="h-8 w-[220px] pl-9"
+                    />
+                  </div>
                 </div>
                 <span className="text-xs text-muted-foreground ml-auto">
-                  Mostrando {leads.length} leads
+                  Mostrando {filteredLeadsKanban.length} leads
                 </span>
               </div>
             </div>
@@ -436,3 +347,5 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
 };
 
 export default AdminCRM;
+
+successfully downloaded text file (SHA: 33e8e9810ddef84de8e066af5b3e02cd8cb66948)

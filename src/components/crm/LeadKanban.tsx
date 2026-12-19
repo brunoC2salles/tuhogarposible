@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { Lead, LeadStage, STAGE_LABELS, STAGE_ORDER } from '@/types/crm';
 import { LeadCard } from './LeadCard';
 import { cn } from '@/lib/utils';
-import { Ban, Sparkles, FileText, Building2, UserCheck, PhoneCall, Home, KeyRound, FolderCheck, FileSignature } from 'lucide-react';
+import { Ban, Wallet, Landmark } from 'lucide-react';
 
 interface LeadKanbanProps {
   leads: Lead[];
@@ -66,26 +66,10 @@ export const LeadKanban = ({
 
   const getStageIcon = (stage: LeadStage) => {
     switch (stage) {
-      case 'nuevo_lead':
-        return <Sparkles className="h-4 w-4" />;
-      case 'llamada':
-        return <PhoneCall className="h-4 w-4" />;
-      case 'buscando_vivienda':
-        return <Home className="h-4 w-4" />;
-      case 'vivienda_encontrada':
-        return <KeyRound className="h-4 w-4" />;
-      case 'documentacion_ok':
-        return <FolderCheck className="h-4 w-4" />;
-      case 'tasacion_prevision':
-        return <FileText className="h-4 w-4" />;
-      case 'firma_contrato':
-        return <FileSignature className="h-4 w-4" />;
-      case 'informacion_riesgos':
-        return <UserCheck className="h-4 w-4" />;
-      case 'fein':
-        return <Building2 className="h-4 w-4" />;
-      case 'llamada_consultoria':
-        return <PhoneCall className="h-4 w-4" />;
+      case 'inversores':
+        return <Wallet className="h-4 w-4" />;
+      case 'embargados':
+        return <Landmark className="h-4 w-4" />;
       case 'descualificados':
         return <Ban className="h-4 w-4" />;
       default:
@@ -94,33 +78,17 @@ export const LeadKanban = ({
   };
 
   const getStageStyles = (stage: LeadStage, isDragOver: boolean) => {
-    const baseStyles = 'w-64 flex-shrink-0 rounded-lg border transition-colors';
-    
+    const baseStyles = 'w-full min-w-0 rounded-lg border transition-colors';
+
     if (isDragOver) {
       return cn(baseStyles, 'border-primary bg-primary/10');
     }
-    
+
     switch (stage) {
-      case 'nuevo_lead':
-        return cn(baseStyles, 'border-primary/30 bg-primary/5');
-      case 'llamada':
-        return cn(baseStyles, 'border-purple-500/30 bg-purple-50 dark:bg-purple-950/20');
-      case 'buscando_vivienda':
-        return cn(baseStyles, 'border-indigo-500/30 bg-indigo-50 dark:bg-indigo-950/20');
-      case 'vivienda_encontrada':
+      case 'inversores':
+        return cn(baseStyles, 'border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20');
+      case 'embargados':
         return cn(baseStyles, 'border-sky-500/30 bg-sky-50 dark:bg-sky-950/20');
-      case 'documentacion_ok':
-        return cn(baseStyles, 'border-cyan-500/30 bg-cyan-50 dark:bg-cyan-950/20');
-      case 'tasacion_prevision':
-        return cn(baseStyles, 'border-blue-500/30 bg-blue-50 dark:bg-blue-950/20');
-      case 'firma_contrato':
-        return cn(baseStyles, 'border-violet-500/30 bg-violet-50 dark:bg-violet-950/20');
-      case 'informacion_riesgos':
-        return cn(baseStyles, 'border-amber-500/30 bg-amber-50 dark:bg-amber-950/20');
-      case 'fein':
-        return cn(baseStyles, 'border-green-500/30 bg-green-50 dark:bg-green-950/20');
-      case 'llamada_consultoria':
-        return cn(baseStyles, 'border-teal-500/30 bg-teal-50 dark:bg-teal-950/20');
       case 'descualificados':
         return cn(baseStyles, 'border-destructive/30 bg-destructive/5');
       default:
@@ -130,26 +98,10 @@ export const LeadKanban = ({
 
   const getHeaderStyles = (stage: LeadStage) => {
     switch (stage) {
-      case 'nuevo_lead':
-        return 'text-primary border-primary/20';
-      case 'llamada':
-        return 'text-purple-600 dark:text-purple-400 border-purple-500/20';
-      case 'buscando_vivienda':
-        return 'text-indigo-600 dark:text-indigo-400 border-indigo-500/20';
-      case 'vivienda_encontrada':
+      case 'inversores':
+        return 'text-emerald-700 dark:text-emerald-400 border-emerald-500/20';
+      case 'embargados':
         return 'text-sky-600 dark:text-sky-400 border-sky-500/20';
-      case 'documentacion_ok':
-        return 'text-cyan-700 dark:text-cyan-400 border-cyan-500/20';
-      case 'tasacion_prevision':
-        return 'text-blue-600 dark:text-blue-400 border-blue-500/20';
-      case 'firma_contrato':
-        return 'text-violet-600 dark:text-violet-400 border-violet-500/20';
-      case 'informacion_riesgos':
-        return 'text-amber-600 dark:text-amber-400 border-amber-500/20';
-      case 'fein':
-        return 'text-green-600 dark:text-green-400 border-green-500/20';
-      case 'llamada_consultoria':
-        return 'text-teal-600 dark:text-teal-400 border-teal-500/20';
       case 'descualificados':
         return 'text-destructive border-destructive/20';
       default:
@@ -159,26 +111,10 @@ export const LeadKanban = ({
 
   const getBadgeStyles = (stage: LeadStage) => {
     switch (stage) {
-      case 'nuevo_lead':
-        return 'bg-primary/10 text-primary';
-      case 'llamada':
-        return 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400';
-      case 'buscando_vivienda':
-        return 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400';
-      case 'vivienda_encontrada':
+      case 'inversores':
+        return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400';
+      case 'embargados':
         return 'bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400';
-      case 'documentacion_ok':
-        return 'bg-cyan-100 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-400';
-      case 'tasacion_prevision':
-        return 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400';
-      case 'firma_contrato':
-        return 'bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400';
-      case 'informacion_riesgos':
-        return 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400';
-      case 'fein':
-        return 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400';
-      case 'llamada_consultoria':
-        return 'bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400';
       case 'descualificados':
         return 'bg-destructive/10 text-destructive';
       default:
@@ -187,9 +123,9 @@ export const LeadKanban = ({
   };
 
   return (
-    <div className="w-full overflow-x-auto pb-4">
-      {/* Container horizontal com colunas lado a lado - TODAS as etapas sempre visíveis */}
-      <div className="flex gap-4 min-w-max">
+    <div className="w-full pb-4">
+      {/* 3 colunas lado a lado: Inversores, Embargados e Descualificados */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         {STAGE_ORDER.map((stage) => {
           const stageLeads = leadsByStage[stage] || [];
           const isDragOver = dragOverStage === stage;
@@ -202,8 +138,8 @@ export const LeadKanban = ({
               onDragLeave={handleDragLeave}
               onDrop={(e) => handleDrop(e, stage)}
             >
-              {/* Cabeçalho fixo do estágio */}
-              <div 
+              {/* Cabeçalho fixo da coluna */}
+              <div
                 className={cn(
                   "sticky top-0 z-10 flex items-center justify-between p-3 rounded-t-lg border-b bg-inherit",
                   getHeaderStyles(stage)
@@ -211,7 +147,7 @@ export const LeadKanban = ({
               >
                 <div className="flex items-center gap-2">
                   {getStageIcon(stage)}
-                  <h3 className="font-semibold text-xs">{STAGE_LABELS[stage]}</h3>
+                  <h3 className="font-semibold text-sm">{STAGE_LABELS[stage]}</h3>
                 </div>
                 <span className={cn(
                   "text-xs px-2 py-1 rounded-full font-medium",
@@ -242,7 +178,7 @@ export const LeadKanban = ({
                     />
                   </div>
                 ))}
-                
+
                 {/* Placeholder quando vazio */}
                 {stageLeads.length === 0 && (
                   <div className={cn(
