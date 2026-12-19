@@ -298,5 +298,3 @@ export const useLeads = (options: UseLeadsOptions = {}) => {
     toggleLlamadaRealizada,
   };
 };
-
-successfully downloaded text file (SHA: 2b9e41311eeae2602ecbbb2e226f7174c170bcf4)
