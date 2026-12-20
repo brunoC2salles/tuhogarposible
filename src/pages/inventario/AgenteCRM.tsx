@@ -16,7 +16,6 @@ import Logo from '@/components/Logo';
 import AuthButton from '@/components/AuthButton';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { exportLeadsToCSV, downloadCSV } from '@/lib/csvExporter';
 import { Badge } from '@/components/ui/badge';
 import StandaloneDocsButton from '@/components/crm/StandaloneDocsButton';
@@ -139,7 +138,6 @@ const AgenteCRM = ({ scope = 'all', title }: AgenteCRMProps = {}) => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <NotificationBell />
               <AuthButton />
             </div>
           </div>

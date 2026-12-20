@@ -5,7 +5,6 @@ import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/s
 import { AdminSidebar } from './AdminSidebar';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { LogOut } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import Logo from '@/components/Logo';
@@ -41,8 +40,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
             {/* Controles do header */}
             <div className="flex items-center gap-2">
-              <NotificationBell />
-
               <div className="hidden sm:flex items-center gap-2">
                 <Avatar className="h-8 w-8">
                   <AvatarFallback>
