@@ -1,13 +1,13 @@
-// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026 y 19/12/2026)
+// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026 y 21/12/2026)
 // Recibe de Make los leads del formulario Meta "producto 2" (Embargados), los cualifica,
 // los guarda en el CRM y envia los aptos a la planilla de Inmolender.
 // 19/12/2026 (nueva regla, decision de Bruno): apto solo si se cumplen LAS TRES condiciones:
 //   1) caja neta (valor de mercado - deuda pendiente) > valor de mercado x 40 % (admin_settings.embargados_umbral_caja)
-//   2) 3 o mas meses de retraso
+//   2) 10 o mas meses de retraso (21/12/2026: antes 3)
 //   3) respuesta "si" a "estas dispuesto a vender la vivienda y tener la opcion de alquiler con derecho a compra"
 //   Excepcion (20/10/2026): situacion "estoy en proceso de ejecucion hipotecaria" -> siempre apto.
 //   Apto -> CRM principal, etapa "embargados" + planilla de Inmolender.
-//   No apto (incluye 0-2 meses, respuesta "no" / sin respuesta, importes o meses ilegibles) ->
+//   No apto (incluye 0-9 meses, respuesta "no" / sin respuesta, importes o meses ilegibles) ->
 //   CRM principal, etapa "descualificados" (embargado = true). NUNCA va a Inmolender.
 // Importes de texto libre que no se pueden leer -> descualificado con motivo "Revisar".
 // 03/11/2026: los aptos tambien van a la planilla "embargados a inmolender"
@@ -44,7 +44,7 @@ const AGENTE_EMBARGADOS = "de6eade7-9a34-4397-986d-6001d44c5760";
 const EDAD_LIMITE = 75;
 const PLAZO_DEFECTO = 20;
 // 19/12/2026: meses minimos de retraso para ser apto
-const MESES_MINIMOS = 3;
+const MESES_MINIMOS = 10; // 21/12/2026: antes 3
 
 // Respuestas del formulario como texto para las notas del lead en el CRM principal
 export function notasEmbargado(respuestas: Record<string, unknown>): string {
@@ -145,7 +145,7 @@ function telefonoInmolender(x: string): string {
 
 // "estoy_en_proceso_de_ejecución_hipotecaria_" (opcion del formulario Meta), sin depender de acentos ni separadores
 const norm = (v: unknown) =>
-  clean(v).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  clean(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 export const enEjecucionHipotecaria = (situacion: unknown) =>
   norm(situacion).includes("en proceso de ejecucion hipotecaria");
 
@@ -273,7 +273,7 @@ Deno.serve(async (req) => {
     const edad = parseEdad(edadTexto);
     const { plazo, valido: edadValida } = plazoPorEdad(edad);
 
-    // 19/12/2026: nueva regla = caja neta > umbral Y >= 3 meses de retraso Y dispuesto a vender
+    // 19/12/2026: nueva regla = caja neta > umbral Y >= MESES_MINIMOS (10) meses de retraso Y dispuesto a vender
     const motivos: string[] = [];
     let caja: number | null = null;
     let minimo: number | null = null;
