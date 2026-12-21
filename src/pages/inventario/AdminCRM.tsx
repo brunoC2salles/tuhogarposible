@@ -8,8 +8,6 @@ import { useLeads } from '@/hooks/useLeads';
 import { useAgentes } from '@/hooks/useAgentes';
 import { Users, TrendingUp, CheckCircle, Download, Kanban, Plus, MapPin, Search, Link2 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
-import { AgentLeadsKanbanModal } from '@/components/crm/AgentLeadsKanbanModal';
-import { AgentStatsModal } from '@/components/crm/AgentStatsModal';
 import { LeadKanban } from '@/components/crm/LeadKanban';
 import { MatchView } from '@/components/crm/MatchView';
 import { LeadDetailsModal } from '@/components/crm/LeadDetailsModal';
@@ -72,9 +70,6 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
   });
   const { agentes } = useAgentes();
 
-  const [selectedAgent, setSelectedAgent] = useState<{ id: string; nombre: string } | null>(null);
-  const [agentStatsOpen, setAgentStatsOpen] = useState(false);
-
   // Kanban global state
   const [createOpen, setCreateOpen] = useState(false);
   const [detailsLead, setDetailsLead] = useState<Lead | null>(null);
@@ -132,7 +127,7 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
     return { totalLeads, leadsThisMonth, leadsConvertidos, tasaConversion };
   }, [leads]);
 
-  // Pre-index leads by agent with period stats (usado no pop-up)
+  // Pre-index leads by agent with period stats (usado no export de estatísticas)
   const agentesWithStats = useMemo(() => {
     const now = new Date();
     const todayStart = startOfDay(now);
@@ -252,10 +247,6 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
                     <Plus className="h-4 w-4 mr-2" />
                     Crear Lead
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setAgentStatsOpen(true)}>
-                    <Users className="h-4 w-4 mr-2" />
-                    Ver leads por agente
-                  </Button>
                 </div>
               </div>
 
@@ -331,24 +322,6 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
           </CardContent>
         </Card>
       </div>
-
-      {/* Pop-up: Leads por Agente */}
-      <AgentStatsModal
-        open={agentStatsOpen}
-        onClose={() => setAgentStatsOpen(false)}
-        agentes={agentesWithStats}
-        onSelectAgent={(a) => setSelectedAgent(a)}
-      />
-
-      {/* Agent Leads Kanban Modal (drilldown) */}
-      {selectedAgent && (
-        <AgentLeadsKanbanModal
-          open={!!selectedAgent}
-          onClose={() => setSelectedAgent(null)}
-          agentId={selectedAgent.id}
-          agentName={selectedAgent.nombre}
-        />
-      )}
 
       {/* Lead management modals */}
       {detailsLead && (
