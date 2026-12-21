@@ -12,9 +12,7 @@ import {
 } from '@/components/ui/sidebar';
 import {
   Users,
-  BarChart3,
   Settings,
-  FileCheck,
   LayoutDashboard,
   Calculator,
 } from 'lucide-react';
@@ -25,13 +23,11 @@ const menuItems = [
     items: [
       { title: 'Panel Admin', url: '/', icon: LayoutDashboard },
       { title: 'CRM', url: '/inventario/admin/crm', icon: Users },
-      { title: 'Analíticos', url: '/admin/analiticos', icon: BarChart3 },
     ],
   },
   {
     group: 'Operacional',
     items: [
-      { title: 'Verificación de Extractos', url: '/admin/verificaciones-extractos', icon: FileCheck },
       { title: 'Simulador Financiero', url: '/simuladores', icon: Calculator },
     ],
   },

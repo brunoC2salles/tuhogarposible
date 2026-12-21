@@ -5,8 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLeads } from '@/hooks/useLeads';
-import { useAgentes } from '@/hooks/useAgentes';
-import { Users, TrendingUp, CheckCircle, Download, Kanban, Plus, MapPin, Search, Link2 } from 'lucide-react';
+import { Users, Kanban, Plus, MapPin, Search, Link2 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { LeadKanban } from '@/components/crm/LeadKanban';
 import { MatchView } from '@/components/crm/MatchView';
@@ -14,9 +13,6 @@ import { LeadDetailsModal } from '@/components/crm/LeadDetailsModal';
 import { CreateEditLeadModal } from '@/components/crm/CreateEditLeadModal';
 import { SimuladoresModal } from '@/components/crm/SimuladoresModal';
 
-import { downloadCSV } from '@/lib/csvExporter';
-import { format, startOfDay, startOfWeek, startOfMonth } from 'date-fns';
-import { toast } from 'sonner';
 import { Lead, LeadStage } from '@/types/crm';
 import { esZonaCastellon } from '@/lib/castellon';
 
@@ -68,7 +64,6 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
     periodDays,
     includeDisqualified: true,
   });
-  const { agentes } = useAgentes();
 
   // Kanban global state
   const [createOpen, setCreateOpen] = useState(false);
@@ -110,84 +105,12 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
     updateLeadStage(leadId, 'descualificados');
   };
 
-  // Stats baseados nos leads carregados (respeitando os filtros atuais)
-  const stats = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    const totalLeads = leads.length;
-    const leadsThisMonth = leads.filter(l => {
-      const created = new Date(l.created_at);
-      return created.getMonth() === currentMonth && created.getFullYear() === currentYear;
-    }).length;
-    const leadsConvertidos = leads.filter(l => l.stage === 'fein').length;
-    const tasaConversion = totalLeads > 0 ? ((leadsConvertidos / totalLeads) * 100).toFixed(1) : '0';
-
-    return { totalLeads, leadsThisMonth, leadsConvertidos, tasaConversion };
-  }, [leads]);
-
-  // Pre-index leads by agent with period stats (usado no export de estatísticas)
-  const agentesWithStats = useMemo(() => {
-    const now = new Date();
-    const todayStart = startOfDay(now);
-    const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-    const monthStart = startOfMonth(now);
-
-    return agentes.map(agente => {
-      const agentLeads = leads.filter(l => l.agente_asignado_id === agente.id);
-      const activeLeads = agentLeads.filter(l =>
-        l.stage !== 'fein' && l.stage !== 'descualificados'
-      );
-      const convertedLeads = agentLeads.filter(l => l.stage === 'fein');
-
-      return {
-        ...agente,
-        today: agentLeads.filter(l => new Date(l.created_at) >= todayStart).length,
-        thisWeek: agentLeads.filter(l => new Date(l.created_at) >= weekStart).length,
-        thisMonth: agentLeads.filter(l => new Date(l.created_at) >= monthStart).length,
-        total: agentLeads.length,
-        active: activeLeads.length,
-        converted: convertedLeads.length,
-        conversionRate: agentLeads.length > 0
-          ? (convertedLeads.length / agentLeads.length) * 100
-          : 0,
-      };
-    });
-  }, [agentes, leads]);
-
-  // Export agent statistics to CSV
-  const handleExportStats = () => {
-    if (agentesWithStats.length === 0) {
-      toast.info('No hay agentes para exportar');
-      return;
-    }
-
-    const headers = ['Agente', 'Email', 'Hoy', 'Semana', 'Mes', 'Total', 'Activos', 'Convertidos', 'Tasa Conversión (%)'];
-    const rows = agentesWithStats.map(a => [
-      a.nombre, a.email, a.today, a.thisWeek, a.thisMonth, a.total, a.active, a.converted, a.conversionRate.toFixed(1),
-    ]);
-
-    const BOM = '\uFEFF';
-    const csv = BOM + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    downloadCSV(csv, `estadisticas-agentes-${format(new Date(), 'yyyy-MM-dd')}.csv`);
-    toast.success(`Estadísticas de ${agentesWithStats.length} agentes exportadas`);
-  };
-
   return (
     <AdminLayout>
       <div className="container mx-auto px-4 py-6 space-y-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h1 className="text-3xl font-bold">{title || 'Dashboard CRM'}</h1>
-            <p className="text-muted-foreground mt-1">{subtitle || 'Métricas y estadísticas de leads'}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleExportStats}>
-              <Download className="h-4 w-4 mr-2" />
-              Exportar Estadísticas
-            </Button>
-          </div>
+        <div className="mb-4">
+          <h1 className="text-3xl font-bold">{title || 'Dashboard CRM'}</h1>
+          <p className="text-muted-foreground mt-1">{subtitle || 'Métricas y estadísticas de leads'}</p>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -197,30 +120,14 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.totalLeads}</div>
-              <p className="text-xs text-muted-foreground">{stats.leadsThisMonth} este mes</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Convertidos</CardTitle>
-              <CheckCircle className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.leadsConvertidos}</div>
-              <p className="text-xs text-muted-foreground">En "Subida a Bancos"</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Tasa de Conversión</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.tasaConversion}%</div>
-              <p className="text-xs text-muted-foreground">De los leads cargados</p>
+              <div className="text-2xl font-bold">{leads.length}</div>
+              <p className="text-xs text-muted-foreground">
+                {leads.filter(l => {
+                  const c = new Date(l.created_at);
+                  const now = new Date();
+                  return c.getMonth() === now.getMonth() && c.getFullYear() === now.getFullYear();
+                }).length} este mes
+              </p>
             </CardContent>
           </Card>
         </div>

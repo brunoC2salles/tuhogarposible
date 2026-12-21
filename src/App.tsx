@@ -15,11 +15,9 @@ import SimuladorHipotecarioPage from "./pages/simuladores/SimuladorHipotecarioPa
 import AgentSettings from "./pages/AgentSettings";
 import AdminSettings from "./pages/AdminSettings";
 import AdminDashboardCentral from "./pages/admin/AdminDashboardCentral";
-import Analiticos from "./pages/admin/Analiticos";
 import SupervisorCRM from "./pages/supervisor/SupervisorCRM";
 import PublicDocumentUpload from "./pages/PublicDocumentUpload";
 import ContratoMandato from "./pages/ContratoMandato";
-import VerificacionesExtractos from "./pages/admin/VerificacionesExtractos";
 import BlockAgenteRoute from "@/components/BlockAgenteRoute";
 
 const queryClient = new QueryClient();
@@ -65,14 +63,9 @@ const App = () => (
               } 
             />
             <Route path="/admin" element={<Navigate to="/" replace />} />
-            <Route
-              path="/admin/analiticos"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <Analiticos />
-                </ProtectedRoute>
-              }
-            />
+            {/* 21/12/2026: páginas Analíticos y Verificación de Extractos eliminadas */}
+            <Route path="/admin/analiticos" element={<Navigate to="/" replace />} />
+            <Route path="/admin/verificaciones-extractos" element={<Navigate to="/" replace />} />
 
             <Route 
               path="/agente/settings"
@@ -92,14 +85,6 @@ const App = () => (
             />
             <Route path="/documentos/:token" element={<PublicDocumentUpload />} />
             <Route path="/contrato/:token" element={<ContratoMandato />} />
-            <Route
-              path="/admin/verificaciones-extractos"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <VerificacionesExtractos />
-                </ProtectedRoute>
-              }
-            />
             <Route 
               path="/supervisor/crm"
               element={

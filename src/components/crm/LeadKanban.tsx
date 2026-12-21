@@ -1,8 +1,14 @@
 import { useState, useMemo } from 'react';
 import { Lead, LeadStage, STAGE_LABELS, STAGE_ORDER } from '@/types/crm';
-import { LeadCard } from './LeadCard';
 import { cn } from '@/lib/utils';
-import { Ban, Wallet, Landmark } from 'lucide-react';
+import { Ban, Wallet, Landmark, MapPin, Phone, MoreVertical } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 interface LeadKanbanProps {
   leads: Lead[];
@@ -15,6 +21,86 @@ interface LeadKanbanProps {
   onToggleLlamadaRealizada?: (leadId: string, value: boolean) => void;
 }
 
+const formatearFecha = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+};
+
+// Tarjeta reducida (21/12/2026): nombre, zona, teléfono y fecha. Clic abre el detalle; el menú tiene editar, descualificar y eliminar.
+const CompactLeadCard = ({
+  lead,
+  onViewDetails,
+  onEdit,
+  onDelete,
+  onDisqualify,
+}: {
+  lead: Lead;
+  onViewDetails: (lead: Lead) => void;
+  onEdit: (lead: Lead) => void;
+  onDelete: (leadId: string) => void;
+  onDisqualify?: (leadId: string) => void;
+}) => (
+  <div
+    role="button"
+    tabIndex={0}
+    onClick={() => onViewDetails(lead)}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter') onViewDetails(lead);
+    }}
+    className="w-full min-w-0 rounded-md border bg-background px-3 py-2 hover:border-primary/60 hover:shadow-sm transition-colors"
+  >
+    <div className="flex items-start justify-between gap-2">
+      <span className="text-sm font-semibold leading-tight truncate">{lead.nombre_completo}</span>
+      <div className="flex items-center gap-1 shrink-0">
+        <span className="text-xs text-muted-foreground">{formatearFecha(lead.created_at)}</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={(e) => e.stopPropagation()}
+              className="p-0.5 rounded hover:bg-muted text-muted-foreground"
+              aria-label="Acciones"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenuItem onSelect={() => onViewDetails(lead)}>Ver detalle</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onEdit(lead)}>Editar</DropdownMenuItem>
+            {onDisqualify && lead.stage !== 'descualificados' && (
+              <DropdownMenuItem onSelect={() => onDisqualify(lead.id)}>Descualificar</DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={() => {
+                if (window.confirm(`¿Eliminar a ${lead.nombre_completo}? Esta acción no se puede deshacer.`)) {
+                  onDelete(lead.id);
+                }
+              }}
+            >
+              Eliminar
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+    <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground min-w-0">
+      <span className="flex items-center gap-1 min-w-0">
+        <MapPin className="h-3 w-3 shrink-0" />
+        <span className="truncate">{lead.ciudad_interes || lead.zona_interes || 'Sin zona'}</span>
+      </span>
+      {lead.telefono && (
+        <span className="flex items-center gap-1 shrink-0">
+          <Phone className="h-3 w-3" />
+          {lead.telefono}
+        </span>
+      )}
+    </div>
+  </div>
+);
+
 export const LeadKanban = ({
   leads,
   onStageChange,
@@ -22,8 +108,6 @@ export const LeadKanban = ({
   onEdit,
   onDelete,
   onDisqualify,
-  onToggleVisitaAgendada,
-  onToggleLlamadaRealizada,
 }: LeadKanbanProps) => {
   const [draggedLead, setDraggedLead] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<LeadStage | null>(null);
@@ -158,7 +242,7 @@ export const LeadKanban = ({
               </div>
 
               {/* Cards crescem verticalmente - sem scroll interno */}
-              <div className="p-3 space-y-3">
+              <div className="p-2 space-y-2">
                 {stageLeads.map((lead) => (
                   <div
                     key={lead.id}
@@ -166,15 +250,12 @@ export const LeadKanban = ({
                     onDragStart={(e) => handleDragStart(e, lead.id)}
                     className="cursor-move"
                   >
-                    <LeadCard
+                    <CompactLeadCard
                       lead={lead}
-                      onStageChange={onStageChange}
                       onViewDetails={onViewDetails}
                       onEdit={onEdit}
                       onDelete={onDelete}
                       onDisqualify={onDisqualify}
-                      onToggleVisitaAgendada={onToggleVisitaAgendada}
-                      onToggleLlamadaRealizada={onToggleLlamadaRealizada}
                     />
                   </div>
                 ))}

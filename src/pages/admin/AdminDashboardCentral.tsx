@@ -2,9 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Users,
-  BarChart3,
   Settings,
-  FileCheck,
   Calculator,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -19,20 +17,6 @@ const AdminDashboardCentral = () => {
       icon: Users,
       path: '/inventario/admin/crm',
       color: 'text-blue-600',
-    },
-    {
-      title: 'Analíticos',
-      description: 'Tiempo por etapa y proceso completo',
-      icon: BarChart3,
-      path: '/admin/analiticos',
-      color: 'text-purple-600',
-    },
-    {
-      title: 'Verificación de Extractos',
-      description: 'Revisión de extractos bancarios',
-      icon: FileCheck,
-      path: '/admin/verificaciones-extractos',
-      color: 'text-amber-600',
     },
     {
       title: 'Simulador Financiero',
