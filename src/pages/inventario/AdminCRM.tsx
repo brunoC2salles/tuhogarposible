@@ -6,11 +6,12 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLeads } from '@/hooks/useLeads';
 import { useAgentes } from '@/hooks/useAgentes';
-import { Users, TrendingUp, CheckCircle, Download, Kanban, Plus, MapPin } from 'lucide-react';
+import { Users, TrendingUp, CheckCircle, Download, Kanban, Plus, MapPin, Search, Link2 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { AgentLeadsKanbanModal } from '@/components/crm/AgentLeadsKanbanModal';
 import { AgentStatsModal } from '@/components/crm/AgentStatsModal';
 import { LeadKanban } from '@/components/crm/LeadKanban';
+import { MatchView } from '@/components/crm/MatchView';
 import { LeadDetailsModal } from '@/components/crm/LeadDetailsModal';
 import { CreateEditLeadModal } from '@/components/crm/CreateEditLeadModal';
 import { SimuladoresModal } from '@/components/crm/SimuladoresModal';
@@ -52,6 +53,10 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
   const [period, setPeriod] = useState<PeriodOption>(() => loadStoredPeriod());
   // Filtro de zona (zona de interés del inversor / zona de la vivienda del embargado)
   const [zonaFilter, setZonaFilter] = useState('');
+  // Búsqueda por nombre (21/12/2026)
+  const [nameSearch, setNameSearch] = useState('');
+  // Modo Match embargados x inversores (21/12/2026)
+  const [matchMode, setMatchMode] = useState(false);
 
   useEffect(() => {
     try {
@@ -83,15 +88,19 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
     if (scope === 'castellon') {
       result = result.filter(lead => esZonaCastellon(lead.zona_interes, lead.ciudad_interes));
     }
-    // Único filtro además de la fecha: zona (coincidencia parcial en zona o ciudad de interés)
+    // Filtros: fecha (en la consulta), zona (coincidencia parcial en zona o ciudad de interés) y nombre
     const z = normalizarZona(zonaFilter);
     if (z) {
       result = result.filter(lead =>
         normalizarZona(lead.zona_interes).includes(z) || normalizarZona(lead.ciudad_interes).includes(z)
       );
     }
+    const n = normalizarZona(nameSearch);
+    if (n) {
+      result = result.filter(lead => normalizarZona(lead.nombre_completo).includes(n));
+    }
     return result;
-  }, [leads, zonaFilter, scope]);
+  }, [leads, zonaFilter, nameSearch, scope]);
 
   // Kanban handlers
   const handleKanbanStageChange = (leadId: string, newStage: LeadStage) => {
@@ -228,9 +237,17 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <Kanban className="h-5 w-5" />
-                  Vista Kanban — Leads
+                  {matchMode ? 'Match — Inversores y Embargados' : 'Vista Kanban — Leads'}
                 </CardTitle>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    size="sm"
+                    variant={matchMode ? 'default' : 'outline'}
+                    onClick={() => setMatchMode(m => !m)}
+                  >
+                    <Link2 className="h-4 w-4 mr-2" />
+                    {matchMode ? 'Volver al kanban' : 'Match'}
+                  </Button>
                   <Button size="sm" onClick={() => setCreateOpen(true)}>
                     <Plus className="h-4 w-4 mr-2" />
                     Crear Lead
@@ -242,7 +259,7 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
                 </div>
               </div>
 
-              {/* Filtros: solo fecha y zona */}
+              {/* Filtros: fecha, zona y nombre */}
               <div className="flex items-center gap-4 flex-wrap pt-1">
                 <div className="flex items-center gap-2">
                   <Label className="text-sm text-muted-foreground">Fecha:</Label>
@@ -269,6 +286,18 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
                     />
                   </div>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm text-muted-foreground">Nombre:</Label>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Buscar por nombre..."
+                      value={nameSearch}
+                      onChange={e => setNameSearch(e.target.value)}
+                      className="h-8 w-[220px] pl-9"
+                    />
+                  </div>
+                </div>
                 <span className="text-xs text-muted-foreground ml-auto">
                   Mostrando {filteredLeadsKanban.length} leads
                 </span>
@@ -276,16 +305,29 @@ const AdminCRM = ({ scope = 'all', title, subtitle }: AdminCRMProps) => {
             </div>
           </CardHeader>
           <CardContent className="p-3 sm:p-6">
-            <LeadKanban
-              leads={filteredLeadsKanban}
-              onStageChange={handleKanbanStageChange}
-              onViewDetails={lead => setDetailsLead(lead)}
-              onEdit={lead => setEditingLead(lead)}
-              onDelete={handleKanbanDelete}
-              onDisqualify={handleKanbanDisqualify}
-              onToggleVisitaAgendada={toggleVisitaAgendada}
-              onToggleLlamadaRealizada={toggleLlamadaRealizada}
-            />
+            {matchMode ? (
+              <MatchView
+                leads={filteredLeadsKanban}
+                onStageChange={handleKanbanStageChange}
+                onViewDetails={lead => setDetailsLead(lead)}
+                onEdit={lead => setEditingLead(lead)}
+                onDelete={handleKanbanDelete}
+                onDisqualify={handleKanbanDisqualify}
+                onToggleVisitaAgendada={toggleVisitaAgendada}
+                onToggleLlamadaRealizada={toggleLlamadaRealizada}
+              />
+            ) : (
+              <LeadKanban
+                leads={filteredLeadsKanban}
+                onStageChange={handleKanbanStageChange}
+                onViewDetails={lead => setDetailsLead(lead)}
+                onEdit={lead => setEditingLead(lead)}
+                onDelete={handleKanbanDelete}
+                onDisqualify={handleKanbanDisqualify}
+                onToggleVisitaAgendada={toggleVisitaAgendada}
+                onToggleLlamadaRealizada={toggleLlamadaRealizada}
+              />
+            )}
           </CardContent>
         </Card>
       </div>
