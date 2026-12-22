@@ -8,7 +8,8 @@ import type { TipoLead } from '@/lib/equilibrio';
 
 export interface NuevaCampana {
   tipo: TipoLead;
-  ciudad: string;
+  ambito: 'city' | 'region';
+  lugar: string;
   presupuesto: string;
 }
 
@@ -58,21 +59,22 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
   };
 
   useEffect(() => { ejecutar(cargar); }, []);
-  useEffect(() => { setCiudades([]); setElegida(null); setMensaje(null); }, [nueva?.tipo, nueva === null]);
+  useEffect(() => { setCiudades([]); setElegida(null); setMensaje(null); }, [nueva?.tipo, nueva?.ambito, nueva === null]);
 
   const buscar = () => ejecutar(async () => {
-    const data = await llamar({ accion: 'buscar', q: nueva!.ciudad });
+    const data = await llamar({ accion: 'buscar', ambito: nueva!.ambito, q: nueva!.lugar });
     setElegida(null);
     setCiudades(data.ciudades);
-    if (!data.ciudades.length) setMensaje('Meta no encontró esa ciudad.');
+    if (!data.ciudades.length) setMensaje('Meta no encontró ese lugar.');
   });
 
   const crear = () => ejecutar(async () => {
     const data = await llamar({
       accion: 'crear',
       tipo: nueva!.tipo,
+      ambito: nueva!.ambito,
       key: elegida!.key,
-      ciudad: elegida!.nombre,
+      lugar: elegida!.nombre,
       presupuesto: Number(nueva!.presupuesto.replace(',', '.')),
     });
     setNueva(null);
@@ -92,7 +94,7 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle>Campañas de ciudad</CardTitle>
+        <CardTitle>Campañas por zona</CardTitle>
         <div className="flex gap-2">
           <Button
             size="sm"
@@ -106,7 +108,7 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
           >
             Actualizar gasto
           </Button>
-          <Button size="sm" disabled={!configurado || ocupado} onClick={() => setNueva({ tipo: 'embargados', ciudad: '', presupuesto: '' })}>
+          <Button size="sm" disabled={!configurado || ocupado} onClick={() => setNueva({ tipo: 'embargados', ambito: 'region', lugar: '', presupuesto: '' })}>
             Nueva campaña
           </Button>
         </div>
@@ -116,7 +118,7 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
           <p className="text-sm text-muted-foreground">Falta guardar el secreto META_ADS_TOKEN en Supabase.</p>
         )}
         {configurado && campanas.length === 0 && (
-          <p className="text-sm text-muted-foreground">Todavía no hay campañas de ciudad.</p>
+          <p className="text-sm text-muted-foreground">Todavía no hay campañas por zona.</p>
         )}
         {campanas.map(c => (
           <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
@@ -135,7 +137,7 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
       <Dialog open={nueva !== null} onOpenChange={abierto => !abierto && setNueva(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Nueva campaña de ciudad</DialogTitle>
+            <DialogTitle>Nueva campaña por zona</DialogTitle>
           </DialogHeader>
           {nueva && (
             <div className="space-y-4">
@@ -147,18 +149,25 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
                 ))}
               </div>
               <div className="flex gap-2">
-                <Input placeholder="Ciudad" value={nueva.ciudad} onChange={e => { setNueva({ ...nueva, ciudad: e.target.value }); setElegida(null); }} />
-                <Button variant="outline" disabled={ocupado || !nueva.ciudad.trim()} onClick={buscar}>Buscar</Button>
+                {(['region', 'city'] as const).map(a => (
+                  <Button key={a} size="sm" variant={nueva.ambito === a ? 'default' : 'outline'} onClick={() => setNueva({ ...nueva, ambito: a })}>
+                    {a === 'city' ? 'Ciudad' : 'Comunidad'}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Input placeholder={nueva.ambito === 'city' ? 'Ciudad' : 'Comunidad'} value={nueva.lugar} onChange={e => { setNueva({ ...nueva, lugar: e.target.value }); setElegida(null); }} />
+                <Button variant="outline" disabled={ocupado || !nueva.lugar.trim()} onClick={buscar}>Buscar</Button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {ciudades.map(c => (
                   <Button key={c.key} size="sm" variant={elegida?.key === c.key ? 'default' : 'outline'} onClick={() => setElegida(c)}>
-                    {c.nombre} ({c.region})
+                    {c.nombre}{c.region ? ` (${c.region})` : ''}
                   </Button>
                 ))}
               </div>
               <Input inputMode="decimal" placeholder="€ por día" value={nueva.presupuesto} onChange={e => setNueva({ ...nueva, presupuesto: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Se crea en pausa, con un radio de 25 km. La campaña base no se modifica.</p>
+              <p className="text-xs text-muted-foreground">Se crea en pausa. {nueva.ambito === 'city' ? 'Radio de 25 km.' : 'Toda la comunidad.'} La campaña base no se modifica.</p>
               {mensaje && <p className="text-sm text-destructive">{mensaje}</p>}
               <Button className="w-full" disabled={ocupado || !elegida || !(Number(nueva.presupuesto.replace(',', '.')) > 0)} onClick={crear}>
                 {ocupado ? 'Un momento...' : 'Crear en pausa'}

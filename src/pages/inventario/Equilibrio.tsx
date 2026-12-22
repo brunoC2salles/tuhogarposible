@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,8 @@ import { CreateEditLeadModal } from '@/components/crm/CreateEditLeadModal';
 import { CampanasCiudad, NuevaCampana } from '@/components/crm/CampanasCiudad';
 import { useLeads } from '@/hooks/useLeads';
 import { supabase } from '@/integrations/supabase/client';
-import { agruparPorCiudad, FilaCiudad, TipoLead } from '@/lib/equilibrio';
+import { agruparPorZona, FilaZona, TipoLead } from '@/lib/equilibrio';
+import { esCiudadGrande, nombreBusqueda } from '@/lib/zonas';
 import { formatoEuros } from '@/lib/matchInversores';
 import { Lead } from '@/types/crm';
 
@@ -33,7 +34,7 @@ const NOMBRE: Record<TipoLead, string> = { inversores: 'Inversores', embargados:
 const singular = (t: TipoLead, n: number) => (n === 1 ? t.slice(0, -1).replace(/e$/, '') : t);
 const haceDias = (dias: number) => new Date(Date.now() - dias * 864e5);
 const euros2 = (n: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n);
-const textoBalance = (f: FilaCiudad) =>
+const textoBalance = (f: FilaZona) =>
   f.falta ? `Faltan ${f.cantidad} ${singular(f.falta, f.cantidad)}` : 'Equilibrado';
 
 const Equilibrio = () => {
@@ -46,6 +47,7 @@ const Equilibrio = () => {
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
   const [presupuestos, setPresupuestos] = useState<Record<string, string>>({});
   const [editando, setEditando] = useState<Lead | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nueva, setNueva] = useState<NuevaCampana | null>(null);
   const [metaConfigurado, setMetaConfigurado] = useState(false);
@@ -96,7 +98,7 @@ const Equilibrio = () => {
     return leads.filter(l => new Date(l.created_at).getTime() >= desde);
   }, [leads, dias]);
 
-  const { filas, sinCiudad } = useMemo(() => agruparPorCiudad(leadsPeriodo, ratio), [leadsPeriodo, ratio]);
+  const { filas, sinZona } = useMemo(() => agruparPorZona(leadsPeriodo, ratio), [leadsPeriodo, ratio]);
   const total = (t: TipoLead) => leadsPeriodo.filter(l => l.stage === t).length;
 
   const desdeGasto = haceDias(dias).toISOString().slice(0, 10);
@@ -106,23 +108,23 @@ const Equilibrio = () => {
       .reduce((a, g) => ({ gasto: a.gasto + Number(g.gasto), leads: a.leads + g.leads }), { gasto: 0, leads: 0 });
   const ultimaFecha = gastos.reduce((m, g) => (g.fecha > m ? g.fecha : m), '');
 
-  // Una ciudad ya decidida no se vuelve a sugerir durante 7 días (o mientras esté aprobada sin aplicar).
-  const decidida = (f: FilaCiudad) =>
+  // Una zona ya decidida no se vuelve a sugerir durante 7 días (o mientras esté aprobada sin aplicar).
+  const decidida = (f: FilaZona) =>
     sugerencias.some(
       s =>
-        s.ciudad === f.ciudad &&
+        s.ciudad === f.zona &&
         s.tipo_falta === f.falta &&
         (s.estado === 'aprobada' || new Date(s.created_at) > haceDias(7)),
     );
   const pendientes = filas.filter(f => f.falta && !decidida(f));
   const aprobadas = sugerencias.filter(s => s.estado === 'aprobada');
 
-  const decidir = async (f: FilaCiudad, estado: 'aprobada' | 'rechazada') => {
+  const decidir = async (f: FilaZona, estado: 'aprobada' | 'rechazada') => {
     setError(null);
-    const presupuesto = Number((presupuestos[f.clave] || '').replace(',', '.'));
-    if (estado === 'aprobada' && !(presupuesto > 0)) return setError(`Indica el presupuesto diario para ${f.ciudad}.`);
+    const presupuesto = Number((presupuestos[f.zona] || '').replace(',', '.'));
+    if (estado === 'aprobada' && !(presupuesto > 0)) return setError(`Indica el presupuesto diario para ${f.zona}.`);
     const { error } = await tabla('equilibrio_sugerencias').insert({
-      ciudad: f.ciudad,
+      ciudad: f.zona,
       tipo_falta: f.falta,
       cantidad_falta: f.cantidad,
       periodo_dias: dias,
@@ -149,7 +151,7 @@ const Equilibrio = () => {
     <AdminLayout>
       <div className="container mx-auto px-4 py-6 space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">Equilibrio por ciudad</h1>
+          <h1 className="text-3xl font-bold">Equilibrio por zona</h1>
           <p className="text-muted-foreground mt-1">Inversores y embargados cualificados</p>
         </div>
 
@@ -221,17 +223,17 @@ const Equilibrio = () => {
             <CardContent className="space-y-3">
               {pendientes.length === 0 && <p className="text-sm text-muted-foreground">No hay sugerencias pendientes.</p>}
               {pendientes.map(f => (
-                <div key={f.clave} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
+                <div key={f.zona} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
                   <p className="flex-1 min-w-[220px] text-sm">
-                    <strong>{f.ciudad}:</strong> captar {f.cantidad} {singular(f.falta!, f.cantidad)} con una campaña
-                    segmentada en esta ciudad.
+                    <strong>{f.zona}:</strong> captar {f.cantidad} {singular(f.falta!, f.cantidad)} con una campaña
+                    segmentada en esta zona.
                   </p>
                   <Input
                     inputMode="decimal"
                     placeholder="€ por día"
                     className="h-8 w-28"
-                    value={presupuestos[f.clave] || ''}
-                    onChange={e => setPresupuestos(p => ({ ...p, [f.clave]: e.target.value }))}
+                    value={presupuestos[f.zona] || ''}
+                    onChange={e => setPresupuestos(p => ({ ...p, [f.zona]: e.target.value }))}
                   />
                   <Button size="sm" onClick={() => decidir(f, 'aprobada')}>Aprobar</Button>
                   <Button size="sm" variant="outline" onClick={() => decidir(f, 'rechazada')}>Descartar</Button>
@@ -251,7 +253,7 @@ const Equilibrio = () => {
                         disabled={!metaConfigurado}
                         onClick={() => {
                           setSugerenciaEnCurso(s.id);
-                          setNueva({ tipo: s.tipo_falta, ciudad: s.ciudad, presupuesto: String(s.presupuesto_dia ?? '') });
+                          setNueva({ tipo: s.tipo_falta, ambito: esCiudadGrande(s.ciudad) ? 'city' : 'region', lugar: nombreBusqueda(s.ciudad), presupuesto: String(s.presupuesto_dia ?? '') });
                         }}
                       >
                         Crear campaña
@@ -281,13 +283,14 @@ const Equilibrio = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>Ciudades ({filas.length})</CardTitle>
+            <CardTitle>Zonas ({filas.length})</CardTitle>
+            <p className="text-sm text-muted-foreground">Toca una zona para ver los municipios.</p>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Ciudad</TableHead>
+                  <TableHead>Zona</TableHead>
                   <TableHead className="text-right">Inversores</TableHead>
                   <TableHead className="text-right">Embargados</TableHead>
                   <TableHead>Situación</TableHead>
@@ -295,26 +298,37 @@ const Equilibrio = () => {
               </TableHeader>
               <TableBody>
                 {filas.map(f => (
-                  <TableRow key={f.clave}>
-                    <TableCell className="font-medium">{f.ciudad}</TableCell>
-                    <TableCell className="text-right">{f.inversores}</TableCell>
-                    <TableCell className="text-right">{f.embargados}</TableCell>
-                    <TableCell className={f.falta ? 'text-orange-600' : 'text-emerald-600'}>{textoBalance(f)}</TableCell>
-                  </TableRow>
+                  <Fragment key={f.zona}>
+                    <TableRow className="cursor-pointer" onClick={() => setAbierta(abierta === f.zona ? null : f.zona)}>
+                      <TableCell className="font-medium">{f.zona}</TableCell>
+                      <TableCell className="text-right">{f.inversores}</TableCell>
+                      <TableCell className="text-right">{f.embargados}</TableCell>
+                      <TableCell className={f.falta ? 'text-orange-600' : 'text-emerald-600'}>{textoBalance(f)}</TableCell>
+                    </TableRow>
+                    {abierta === f.zona &&
+                      f.municipios.map(m => (
+                        <TableRow key={m.nombre} className="bg-muted/40 text-muted-foreground">
+                          <TableCell className="pl-8">{m.nombre}</TableCell>
+                          <TableCell className="text-right">{m.inversores}</TableCell>
+                          <TableCell className="text-right">{m.embargados}</TableCell>
+                          <TableCell />
+                        </TableRow>
+                      ))}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
           </CardContent>
         </Card>
 
-        {sinCiudad.length > 0 && (
+        {sinZona.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Sin ciudad identificada ({sinCiudad.length})</CardTitle>
+              <CardTitle>Sin zona identificada ({sinZona.length})</CardTitle>
               <p className="text-sm text-muted-foreground">No cuentan en la tabla. Toca un lead para corregir su ciudad.</p>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {sinCiudad.map(l => (
+              {sinZona.map(l => (
                 <Button key={l.id} size="sm" variant="outline" onClick={() => setEditando(l)}>
                   {l.nombre_completo} ({NOMBRE[l.stage as TipoLead].slice(0, 3)}.)
                 </Button>

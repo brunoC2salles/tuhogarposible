@@ -1,4 +1,4 @@
-// Campañas de ciudad en Meta Ads desde el CRM (22/12/2026).
+// Campañas por zona (ciudad o comunidad) en Meta Ads desde el CRM (22/12/2026).
 // Solo toca campañas llamadas "THP Ciudad - <Tipo> - <Ciudad>". Las campañas base solo se copian.
 // Secreto necesario: META_ADS_TOKEN
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
@@ -76,15 +76,16 @@ Deno.serve(async (req) => {
 
     if (body.accion === "buscar") {
       const q = encodeURIComponent(String(body.q ?? "").slice(0, 80));
-      const r = await meta(token, `search?type=adgeolocation&location_types=%5B%22city%22%5D&country_code=ES&limit=8&q=${q}`);
+      const ambito = body.ambito === "city" ? "city" : "region";
+      const r = await meta(token, `search?type=adgeolocation&location_types=%5B%22${ambito}%22%5D&country_code=ES&limit=8&q=${q}`);
       return responder({ ciudades: (r.data ?? []).map((c: any) => ({ key: c.key, nombre: c.name, region: c.region })) });
     }
 
     if (body.accion === "crear") {
-      const { tipo, key, ciudad } = body;
+      const { tipo, key, lugar, ambito } = body;
       const presupuesto = Number(body.presupuesto);
-      if (!BASE[tipo] || !key || !ciudad || !(presupuesto > 0)) return responder({ error: "Datos incompletos" });
-      const nombre = `THP Ciudad - ${ETIQUETA[tipo]} - ${ciudad}`;
+      if (!BASE[tipo] || !key || !lugar || !["city", "region"].includes(ambito) || !(presupuesto > 0)) return responder({ error: "Datos incompletos" });
+      const nombre = `THP Ciudad - ${ETIQUETA[tipo]} - ${lugar}`;
       if ((await campanasCiudad(token)).some((c) => c.name === nombre)) {
         return responder({ error: `Ya existe la campaña "${nombre}"` });
       }
@@ -97,7 +98,9 @@ Deno.serve(async (req) => {
         const centimos = Math.round(presupuesto * 100);
         const targeting = {
           ...conjuntos[0].targeting,
-          geo_locations: { cities: [{ key, radius: RADIO_KM, distance_unit: "kilometer" }] },
+          geo_locations: ambito === "city"
+            ? { cities: [{ key, radius: RADIO_KM, distance_unit: "kilometer" }] }
+            : { regions: [{ key }] },
         };
         await meta(token, conjuntos[0].id, {
           name: nombre,
@@ -114,13 +117,16 @@ Deno.serve(async (req) => {
 
     if (body.accion === "activar" || body.accion === "pausar") {
       const campana = (await campanasCiudad(token)).find((c) => c.id === body.id);
-      if (!campana) return responder({ error: "Solo se pueden cambiar campañas de ciudad" });
+      if (!campana) return responder({ error: "Solo se pueden cambiar campañas por zona" });
       if (body.accion === "pausar") {
         await meta(token, campana.id, { status: "PAUSED" });
       } else {
         const conjuntos = await todas(token, `${campana.id}/adsets?fields=targeting`);
-        if (conjuntos.some((c) => !c.targeting?.geo_locations?.cities?.length)) {
-          return responder({ error: "La campaña no está limitada a una ciudad; revísala en Meta" });
+        if (conjuntos.some((c) => {
+          const g = c.targeting?.geo_locations;
+          return !g?.cities?.length && !g?.regions?.length;
+        })) {
+          return responder({ error: "La campaña no está limitada a una zona; revísala en Meta" });
         }
         const anuncios = await todas(token, `${campana.id}/ads?fields=id`);
         for (const o of [...conjuntos, ...anuncios]) await meta(token, o.id, { status: "ACTIVE" });

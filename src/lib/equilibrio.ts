@@ -1,18 +1,10 @@
 import type { Lead } from '@/types/crm';
-import { cidadeNormalizada } from './matchInversores';
+import { textoDeLead, zonaDeLead } from './zonas';
 
-// Equilibrio inversores / embargados por ciudad (22/12/2026)
+// Equilibrio inversores / embargados por zona (22/12/2026)
 // Cuentan los embargados cualificados (etapa "embargados") y todos los inversores (etapa "inversores").
 
 export type TipoLead = 'inversores' | 'embargados';
-
-// Respuestas libres que no son una ciudad ("en mi casa", "de alquiler"...)
-const NO_ES_CIUDAD = /\b(casa|micasa|vivienda|alquiler|familiar|aqui|aki|en ella)\b|^(ella|no se|sur|centro|costa|cualquier inmueble)$/;
-
-export const ciudadDeLead = (lead: Lead): string | null => {
-  const c = cidadeNormalizada(lead);
-  return c && !NO_ES_CIUDAD.test(c) ? c : null;
-};
 
 export interface Balance {
   falta: TipoLead | null;
@@ -27,34 +19,48 @@ export const calcularBalance = (inversores: number, embargados: number, ratio: n
   return faltan > 0 ? { falta: 'embargados', cantidad: faltan } : { falta: null, cantidad: 0 };
 };
 
-export interface FilaCiudad extends Balance {
-  clave: string;
-  ciudad: string;
+export interface Municipio {
+  nombre: string;
   inversores: number;
   embargados: number;
 }
 
-export const agruparPorCiudad = (leads: Lead[], ratio: number) => {
-  const mapa = new Map<string, { ciudad: string; inversores: number; embargados: number }>();
-  const sinCiudad: Lead[] = [];
+export interface FilaZona extends Balance {
+  zona: string;
+  inversores: number;
+  embargados: number;
+  municipios: Municipio[];
+}
+
+export const agruparPorZona = (leads: Lead[], ratio: number) => {
+  const mapa = new Map<string, { inversores: number; embargados: number; municipios: Map<string, Municipio> }>();
+  const sinZona: Lead[] = [];
   leads.forEach(lead => {
     if (lead.stage !== 'inversores' && lead.stage !== 'embargados') return;
-    const clave = ciudadDeLead(lead);
-    if (!clave) {
-      sinCiudad.push(lead);
+    const zona = zonaDeLead(lead);
+    if (!zona) {
+      sinZona.push(lead);
       return;
     }
-    const fila = mapa.get(clave) ?? { ciudad: clave.replace(/(^|\s)\S/g, l => l.toUpperCase()), inversores: 0, embargados: 0 };
-    fila[lead.stage as TipoLead] += 1;
-    mapa.set(clave, fila);
+    const tipo = lead.stage as TipoLead;
+    const fila = mapa.get(zona) ?? { inversores: 0, embargados: 0, municipios: new Map<string, Municipio>() };
+    const texto = textoDeLead(lead);
+    const clave = texto.toLowerCase();
+    const municipio = fila.municipios.get(clave) ?? { nombre: texto, inversores: 0, embargados: 0 };
+    municipio[tipo] += 1;
+    fila.municipios.set(clave, municipio);
+    fila[tipo] += 1;
+    mapa.set(zona, fila);
   });
-  const filas: FilaCiudad[] = [...mapa.entries()].map(([clave, f]) => ({
-    clave,
-    ...f,
+  const filas: FilaZona[] = [...mapa.entries()].map(([zona, f]) => ({
+    zona,
+    inversores: f.inversores,
+    embargados: f.embargados,
+    municipios: [...f.municipios.values()],
     ...calcularBalance(f.inversores, f.embargados, ratio),
   }));
   filas.sort(
-    (a, b) => b.inversores + b.embargados - (a.inversores + a.embargados) || a.ciudad.localeCompare(b.ciudad, 'es'),
+    (a, b) => b.inversores + b.embargados - (a.inversores + a.embargados) || a.zona.localeCompare(b.zona, 'es'),
   );
-  return { filas, sinCiudad };
+  return { filas, sinZona };
 };
