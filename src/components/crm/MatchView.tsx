@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Lead, LeadStage } from '@/types/crm';
 import { calcularMatches, formatoEuros } from '@/lib/matchInversores';
-import { Wallet, Landmark, Link2, MapPin, Phone } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { Check, MapPin, Phone, Undo2 } from 'lucide-react';
 
 interface MatchViewProps {
   leads: Lead[];
@@ -14,56 +15,59 @@ interface MatchViewProps {
   onToggleLlamadaRealizada?: (leadId: string, value: boolean) => void;
 }
 
-// Versión reducida de la tarjeta (21/12/2026): nombre, zona, teléfono y el valor del match.
-// Al hacer clic se abre el detalle completo del lead.
-const MiniCard = ({
-  lead,
-  etiqueta,
-  valor,
-  tono,
-  onOpen,
-}: {
-  lead: Lead;
-  etiqueta: string;
-  valor: string;
-  tono: 'emerald' | 'sky';
-  onOpen: (lead: Lead) => void;
-}) => (
-  <button
-    type="button"
-    onClick={() => onOpen(lead)}
-    className="w-full min-w-0 text-left rounded-md border bg-background px-3 py-2 hover:border-primary/60 hover:shadow-sm transition-colors"
-  >
-    <div className="flex items-start justify-between gap-2">
-      <span className="text-sm font-semibold leading-tight truncate">{lead.nombre_completo}</span>
-      <span
-        className={
-          tono === 'emerald'
-            ? 'shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-400'
-            : 'shrink-0 text-xs font-medium text-sky-700 dark:text-sky-400'
-        }
-      >
-        {valor}
-      </span>
-    </div>
-    <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground min-w-0">
-      <span className="flex items-center gap-1 min-w-0">
-        <MapPin className="h-3 w-3 shrink-0" />
-        <span className="truncate">{lead.ciudad_interes || lead.zona_interes || 'Sin zona'}</span>
-      </span>
-      {lead.telefono && (
-        <span className="flex items-center gap-1 shrink-0">
-          <Phone className="h-3 w-3" />
-          {lead.telefono}
-        </span>
-      )}
-    </div>
-    <div className="sr-only">{etiqueta}</div>
-  </button>
-);
+// La tabla match_tratados todavía no está en los tipos generados.
+const tablaTratados = () => (supabase as any).from('match_tratados');
+const clave = (inversorId: string, embargadoId: string) => `${inversorId}:${embargadoId}`;
 
+const Telefono = ({ lead }: { lead: Lead }) =>
+  lead.telefono ? (
+    <span className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
+      <Phone className="h-3 w-3" />
+      {lead.telefono}
+    </span>
+  ) : null;
+
+// Lista por inversor (22/12/2026): cada bloque es un inversor y debajo, uno por línea, sus embargados.
 export const MatchView = ({ leads, onViewDetails }: MatchViewProps) => {
   const { groups, ilegiveis, semPar } = useMemo(() => calcularMatches(leads), [leads]);
+  const [tratados, setTratados] = useState<Set<string>>(new Set());
+  const [cargado, setCargado] = useState(false);
+  const [guardando, setGuardando] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    tablaTratados()
+      .select('inversor_id, embargado_id')
+      .then(({ data, error }: any) => {
+        if (error) {
+          setError('No se pudieron cargar los matches tratados.');
+          return;
+        }
+        setTratados(new Set((data || []).map((r: any) => clave(r.inversor_id, r.embargado_id))));
+        setCargado(true);
+      });
+  }, []);
+
+  const alternar = async (inversorId: string, embargadoId: string) => {
+    const k = clave(inversorId, embargadoId);
+    const estaba = tratados.has(k);
+    setGuardando(k);
+    setError(null);
+    const { error } = estaba
+      ? await tablaTratados().delete().eq('inversor_id', inversorId).eq('embargado_id', embargadoId)
+      : await tablaTratados().insert({ inversor_id: inversorId, embargado_id: embargadoId });
+    setGuardando(null);
+    if (error) {
+      setError('No se pudo guardar el cambio. Inténtalo de nuevo.');
+      return;
+    }
+    setTratados(prev => {
+      const next = new Set(prev);
+      if (estaba) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  };
 
   return (
     <div className="w-full space-y-3">
@@ -79,60 +83,71 @@ export const MatchView = ({ leads, onViewDetails }: MatchViewProps) => {
         </span>
       </div>
 
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
       {groups.length === 0 && (
         <div className="h-32 border-2 border-dashed border-muted rounded-lg flex items-center justify-center text-sm text-muted-foreground">
           No hay pares con los filtros actuales
         </div>
       )}
 
-      {groups.map((group, index) => (
-        <div
-          key={group.inversor.id}
-          className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,2fr)] gap-3 items-start rounded-lg border bg-card p-2 animate-in fade-in slide-in-from-bottom-4 duration-500 fill-mode-both"
-          style={{ animationDelay: `${Math.min(index, 12) * 60}ms` }}
-        >
-          {/* Inversor */}
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20 min-w-0">
-            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
-              <Wallet className="h-3.5 w-3.5" />
-              Inversor
-            </div>
-            <div className="p-2">
-              <MiniCard
-                lead={group.inversor}
-                etiqueta="Ahorros"
-                valor={formatoEuros(group.ahorros)}
-                tono="emerald"
-                onOpen={onViewDetails}
-              />
-            </div>
-          </div>
+      {groups.map(group => {
+        const inv = group.inversor;
+        const filas = [...group.embargados].sort(
+          (a, b) => Number(tratados.has(clave(inv.id, a.lead.id))) - Number(tratados.has(clave(inv.id, b.lead.id))),
+        );
+        return (
+          <section key={inv.id} className="rounded-lg border bg-card overflow-hidden">
+            <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 border-b bg-emerald-50 dark:bg-emerald-950/20">
+              <span className="text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-400">Inversor</span>
+              <button type="button" onClick={() => onViewDetails(inv)} className="text-sm font-semibold hover:underline text-left">
+                {inv.nombre_completo}
+              </button>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="h-3 w-3" />
+                {inv.ciudad_interes || inv.zona_interes}
+              </span>
+              <Telefono lead={inv} />
+              <span className="ml-auto text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                Ahorros {formatoEuros(group.ahorros)}
+              </span>
+            </header>
 
-          <div className="hidden lg:flex self-center text-muted-foreground">
-            <Link2 className="h-4 w-4" />
-          </div>
-
-          {/* Embargados del grupo */}
-          <div className="rounded-lg border border-sky-500/30 bg-sky-50 dark:bg-sky-950/20 min-w-0">
-            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold">
-              <Landmark className="h-3.5 w-3.5" />
-              Embargados ({group.embargados.length})
-            </div>
-            <div className="p-2 grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2">
-              {group.embargados.map(({ lead, capital }) => (
-                <MiniCard
-                  key={lead.id}
-                  lead={lead}
-                  etiqueta="Capital pendiente"
-                  valor={formatoEuros(capital)}
-                  tono="sky"
-                  onOpen={onViewDetails}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      ))}
+            <ul className="divide-y">
+              {filas.map(({ lead, capital }) => {
+                const k = clave(inv.id, lead.id);
+                const tratado = tratados.has(k);
+                return (
+                  <li
+                    key={lead.id}
+                    className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 ${tratado ? 'bg-muted/50 text-muted-foreground' : ''}`}
+                  >
+                    <button type="button" onClick={() => onViewDetails(lead)} className="text-sm font-medium hover:underline text-left">
+                      {lead.nombre_completo}
+                    </button>
+                    <Telefono lead={lead} />
+                    <span className="ml-auto text-xs">
+                      Deuda <strong>{formatoEuros(capital)}</strong>
+                    </span>
+                    <span className="text-xs">
+                      Sobra <strong>{formatoEuros(group.ahorros - capital)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!cargado || guardando === k}
+                      onClick={() => alternar(inv.id, lead.id)}
+                      className="flex w-36 items-center justify-center gap-1 rounded-md border px-2 py-1 text-xs hover:border-primary/60 disabled:opacity-50"
+                    >
+                      {tratado ? <Undo2 className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                      {tratado ? 'Desmarcar' : 'Marcar tratado'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 };
