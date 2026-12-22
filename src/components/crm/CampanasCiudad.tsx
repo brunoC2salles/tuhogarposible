@@ -10,7 +10,12 @@ export interface NuevaCampana {
   ambito: 'city' | 'region';
   lugar: string;
   presupuesto: string;
+  /** Nombre de la zona del CRM: con él se nombra la campaña para reconocerla después */
+  zona?: string;
 }
+
+export interface Formulario { sms: boolean | null; detalle: string }
+export const BASE_NOMBRE: Record<TipoLead, string> = { inversores: 'Inversores - nuevo', embargados: 'Nueva embargados' };
 
 interface Ciudad { key: string; nombre: string; region: string }
 
@@ -24,10 +29,11 @@ export const llamar = async (cuerpo: Record<string, unknown>) => {
 interface Props {
   nueva: NuevaCampana | null;
   setNueva: (n: NuevaCampana | null) => void;
-  onCreada: (nombre: string) => void;
+  onCreada: (aviso: string) => void;
+  formularios: Record<TipoLead, Formulario> | null;
 }
 
-export const CampanasCiudad = ({ nueva, setNueva, onCreada }: Props) => {
+export const CampanasCiudad = ({ nueva, setNueva, onCreada, formularios }: Props) => {
   const [ciudades, setCiudades] = useState<Ciudad[]>([]);
   const [elegida, setElegida] = useState<Ciudad | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -45,14 +51,23 @@ export const CampanasCiudad = ({ nueva, setNueva, onCreada }: Props) => {
     }
   };
 
-  useEffect(() => { setCiudades([]); setElegida(null); setMensaje(null); }, [nueva?.tipo, nueva?.ambito, nueva === null]);
-
-  const buscar = () => ejecutar(async () => {
-    const data = await llamar({ accion: 'buscar', ambito: nueva!.ambito, q: nueva!.lugar });
+  // Al abrir desde una zona se busca solo; se preselecciona únicamente si el nombre coincide.
+  useEffect(() => {
+    setCiudades([]);
     setElegida(null);
+    setMensaje(null);
+    if (nueva?.zona) buscar();
+  }, [nueva?.tipo, nueva?.ambito, nueva === null]);
+
+  function buscar() {
+    return ejecutar(async () => {
+    const data = await llamar({ accion: 'buscar', ambito: nueva!.ambito, q: nueva!.lugar });
+    const igual = (data.ciudades as Ciudad[]).filter(c => c.nombre.toLowerCase() === nueva!.lugar.trim().toLowerCase());
+    setElegida(igual.length === 1 ? igual[0] : null);
     setCiudades(data.ciudades);
-    if (!data.ciudades.length) setMensaje('Meta no encontró ese lugar.');
-  });
+    if (!data.ciudades.length) setMensaje('Meta no encontró ese lugar. Prueba con otra grafía.');
+    });
+  }
 
   const crear = () => ejecutar(async () => {
     const data = await llamar({
@@ -60,18 +75,20 @@ export const CampanasCiudad = ({ nueva, setNueva, onCreada }: Props) => {
       tipo: nueva!.tipo,
       ambito: nueva!.ambito,
       key: elegida!.key,
-      lugar: elegida!.nombre,
+      lugar: nueva!.zona ?? elegida!.nombre,
       presupuesto: Number(nueva!.presupuesto.replace(',', '.')),
     });
     setNueva(null);
-    onCreada(data.nombre);
+    onCreada(
+      `Creada en pausa: ${data.nombre}.${data.smsComprobado ? ' El formulario no pide SMS.' : ' No se pudo comprobar si el formulario pide SMS: revísalo en Meta antes de activar.'}`,
+    );
   });
 
   return (
       <Dialog open={nueva !== null} onOpenChange={abierto => !abierto && setNueva(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Nueva campaña por zona</DialogTitle>
+            <DialogTitle>{nueva?.zona ? `Campaña de ${nueva.tipo} en ${nueva.zona}` : 'Nueva campaña por zona'}</DialogTitle>
           </DialogHeader>
           {nueva && (
             <div className="space-y-4">
@@ -101,9 +118,22 @@ export const CampanasCiudad = ({ nueva, setNueva, onCreada }: Props) => {
                 ))}
               </div>
               <Input inputMode="decimal" placeholder="€ por día" value={nueva.presupuesto} onChange={e => setNueva({ ...nueva, presupuesto: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Se crea en pausa. {nueva.ambito === 'city' ? 'Radio de 25 km.' : 'Toda la comunidad.'} La campaña base no se modifica.</p>
+              <div className="space-y-1 rounded-lg bg-muted p-3 text-xs">
+                <p>Es un duplicado de «{BASE_NOMBRE[nueva.tipo]}»: mismos anuncios, público y formulario.</p>
+                <p>Cambia la ubicación: {elegida ? `${elegida.nombre}${nueva.ambito === 'city' ? ', radio de 25 km' : ', toda la comunidad'}` : 'elige una de la lista'}.</p>
+                <p>Se crea en pausa y la campaña base no se modifica.</p>
+                <p className={formularios?.[nueva.tipo].sms === false ? 'text-emerald-600' : 'text-destructive'}>
+                  {!formularios
+                    ? 'Comprobando el formulario...'
+                    : formularios[nueva.tipo].sms === false
+                      ? 'Formulario comprobado: no pide SMS.'
+                      : formularios[nueva.tipo].sms
+                        ? `El formulario «${formularios[nueva.tipo].detalle}» pide SMS: no se puede duplicar.`
+                        : `No se pudo comprobar el SMS (${formularios[nueva.tipo].detalle}).`}
+                </p>
+              </div>
               {mensaje && <p className="text-sm text-destructive">{mensaje}</p>}
-              <Button className="w-full" disabled={ocupado || !elegida || !(Number(nueva.presupuesto.replace(',', '.')) > 0)} onClick={crear}>
+              <Button className="w-full" disabled={ocupado || !elegida || formularios?.[nueva.tipo].sms === true || !(Number(nueva.presupuesto.replace(',', '.')) > 0)} onClick={crear}>
                 {ocupado ? 'Un momento...' : 'Crear en pausa'}
               </Button>
             </div>

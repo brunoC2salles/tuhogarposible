@@ -87,6 +87,48 @@ const metricas = async (token: string, desde: string, hasta: string) => {
 
 const hace = (dias: number) => new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
 
+// Busca el identificador del formulario en cualquier parte del creativo.
+const idsFormulario = (nodo: any, ids = new Set<string>()) => {
+  if (nodo && typeof nodo === "object") {
+    for (const [k, v] of Object.entries(nodo)) {
+      if (k === "lead_gen_form_id") ids.add(String(v));
+      else idsFormulario(v, ids);
+    }
+  }
+  return ids;
+};
+
+// sms: true pide verificación, false no la pide, null no se pudo comprobar.
+async function revisarFormulario(token: string, campanaId: string): Promise<{ sms: boolean | null; detalle: string }> {
+  try {
+    const anuncios = await todas(token, `${campanaId}/ads?fields=creative%7Bobject_story_spec,asset_feed_spec%7D`);
+    const ids = [...idsFormulario(anuncios)];
+    if (!ids.length) return { sms: null, detalle: "Meta no devolvió el formulario del anuncio" };
+    const nombres: string[] = [];
+    for (const id of ids) {
+      const ruta = `${id}?fields=name,is_phone_sms_verify_enabled,questions`;
+      let f: any;
+      try {
+        f = await meta(token, ruta);
+      } catch (e) {
+        const pagina = anuncios[0]?.creative?.object_story_spec?.page_id;
+        if (!pagina) throw e;
+        const { access_token } = await meta(token, `${pagina}?fields=access_token`);
+        if (!access_token) throw e;
+        f = await meta(access_token, ruta);
+      }
+      if (f.is_phone_sms_verify_enabled === true || f.questions?.some((q: any) => q.type === "PHONE_OTP")) {
+        return { sms: true, detalle: f.name };
+      }
+      if (f.is_phone_sms_verify_enabled !== false) return { sms: null, detalle: "Meta no informó si pide SMS" };
+      nombres.push(f.name);
+    }
+    return { sms: false, detalle: nombres.join(", ") };
+  } catch (e) {
+    return { sms: null, detalle: (e as Error).message };
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -113,7 +155,6 @@ Deno.serve(async (req) => {
         desde: hace(dias),
         hasta: hace(1),
         campanas: campanas
-          .filter((c) => c.status === "ACTIVE" || actual.has(c.id) || anterior.has(c.id) || NOMBRE.test(c.name))
           .map((c) => {
             const p = presupuestoDe(c);
             return {
@@ -123,6 +164,8 @@ Deno.serve(async (req) => {
               estadoEfectivo: c.effective_status,
               tipo: tipoDe(c.name),
               porZona: NOMBRE.test(c.name),
+              esBase: Object.values(BASE).includes(c.id),
+              visible: c.status === "ACTIVE" || actual.has(c.id) || anterior.has(c.id) || NOMBRE.test(c.name),
               presupuesto: p?.valor ?? null,
               presupuestoEditable: p !== null,
               actual: actual.get(c.id) ?? vacio,
@@ -130,6 +173,14 @@ Deno.serve(async (req) => {
             };
           }),
       });
+    }
+
+    if (body.accion === "formularios") {
+      const [inversores, embargados] = await Promise.all([
+        revisarFormulario(token, BASE.inversores),
+        revisarFormulario(token, BASE.embargados),
+      ]);
+      return responder({ inversores, embargados });
     }
 
     // Crear campañas exige la fase 2 activa.
@@ -154,6 +205,11 @@ Deno.serve(async (req) => {
       if ((await campanasCiudad(token)).some((c) => c.name === nombre)) {
         return responder({ error: `Ya existe la campaña "${nombre}"` });
       }
+      // La copia usa el mismo formulario que la base: si pide SMS no se crea.
+      const formulario = await revisarFormulario(token, BASE[tipo]);
+      if (formulario.sms === true) {
+        return responder({ error: `El formulario "${formulario.detalle}" pide verificación por SMS. Cambia el formulario en la campaña base antes de duplicar.` });
+      }
       const copia = await meta(token, `${BASE[tipo]}/copies`, { deep_copy: true, status_option: "PAUSED" });
       const id = copia.copied_campaign_id;
       try {
@@ -177,7 +233,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         throw new Error(`La copia ${id} quedó pausada e incompleta; revísala en Meta. ${(e as Error).message}`);
       }
-      return responder({ ok: true, id, nombre });
+      return responder({ ok: true, id, nombre, smsComprobado: formulario.sms === false });
     }
 
     if (["activar", "pausar", "presupuesto"].includes(body.accion)) {

@@ -9,6 +9,8 @@ export interface Campana {
   estadoEfectivo: string;
   tipo: TipoLead | null;
   porZona: boolean;
+  esBase: boolean;
+  visible: boolean;
   presupuesto: number | null;
   presupuestoEditable: boolean;
   actual: { gasto: number; leads: number; ctr: number | null; cpc: number | null };
@@ -26,6 +28,19 @@ export interface Recomendacion {
 
 export const cpl = (x: { gasto: number; leads: number }) => (x.leads ? x.gasto / x.leads : null);
 export const estaActiva = (c: Campana) => c.estado === 'ACTIVE' && c.estadoEfectivo === 'ACTIVE';
+
+const normal = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Campaña que ya existe para una zona: las creadas desde el CRM por nombre exacto; las demás, si nombran la zona. */
+export const campanaDeZona = (campanas: Campana[], tipo: TipoLead, zona: string) => {
+  const z = normal(zona);
+  const delTipo = campanas.filter(c => c.tipo === tipo && !c.esBase);
+  return (
+    delTipo.find(c => c.porZona && normal(c.nombre.split(' - ').slice(2).join(' - ')) === z) ??
+    delTipo.find(c => !c.porZona && ` ${normal(c.nombre)} `.includes(` ${z} `))
+  );
+};
 
 export const euros = (n: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n);
 
