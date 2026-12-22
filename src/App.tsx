@@ -9,6 +9,7 @@ import NotFound from "./pages/NotFound";
 import Auth from "./pages/Auth";
 import AgenteCRM from "./pages/inventario/AgenteCRM";
 import AdminCRM from "./pages/inventario/AdminCRM";
+import Equilibrio from "./pages/inventario/Equilibrio";
 import SimuladoresIndex from "./pages/simuladores/SimuladoresIndex";
 import SimuladorPersonalPage from "./pages/simuladores/SimuladorPersonalPage";
 import SimuladorHipotecarioPage from "./pages/simuladores/SimuladorHipotecarioPage";
@@ -61,6 +62,14 @@ const App = () => (
                   <AdminCRM />
                 </ProtectedRoute>
               } 
+            />
+            <Route
+              path="/inventario/admin/equilibrio"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <Equilibrio />
+                </ProtectedRoute>
+              }
             />
             <Route path="/admin" element={<Navigate to="/" replace />} />
             {/* 21/12/2026: páginas Analíticos y Verificación de Extractos eliminadas */}

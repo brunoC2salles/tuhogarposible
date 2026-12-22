@@ -15,6 +15,7 @@ import {
   Settings,
   LayoutDashboard,
   Calculator,
+  Scale,
 } from 'lucide-react';
 
 const menuItems = [
@@ -23,6 +24,7 @@ const menuItems = [
     items: [
       { title: 'Panel Admin', url: '/', icon: LayoutDashboard },
       { title: 'CRM', url: '/inventario/admin/crm', icon: Users },
+      { title: 'Equilibrio', url: '/inventario/admin/equilibrio', icon: Scale },
     ],
   },
   {
