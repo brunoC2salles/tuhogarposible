@@ -1,5 +1,6 @@
 // Campañas por zona (ciudad o comunidad) en Meta Ads desde el CRM (22/12/2026).
-// Solo toca campañas llamadas "THP Ciudad - <Tipo> - <Ciudad>". Las campañas base solo se copian.
+// Analiza las campañas de la cuenta y permite pausar, activar y cambiar el presupuesto diario.
+// Las campañas base solo se copian; las nuevas se llaman "THP Ciudad - <Tipo> - <Zona>".
 // Secreto necesario: META_ADS_TOKEN
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
@@ -52,6 +53,40 @@ const campanasCiudad = async (token: string) =>
   (await todas(token, `act_${CUENTA}/campaigns?fields=name,status,effective_status&limit=200`))
     .filter((c) => NOMBRE.test(c.name));
 
+const tipoDe = (nombre: string) =>
+  /inversor/i.test(nombre) ? "inversores" : /embargad|producto 2/i.test(nombre) ? "embargados" : null;
+
+const todasLasCampanas = (token: string) =>
+  todas(
+    token,
+    `act_${CUENTA}/campaigns?fields=name,status,effective_status,daily_budget,adsets.limit(50){daily_budget}&limit=100`,
+  );
+
+// Dónde está el presupuesto diario: en la campaña o en su único conjunto de anuncios.
+const presupuestoDe = (c: any): { id: string; valor: number } | null => {
+  if (c.daily_budget) return { id: c.id, valor: Number(c.daily_budget) / 100 };
+  const conjuntos = c.adsets?.data ?? [];
+  return conjuntos.length === 1 && conjuntos[0].daily_budget
+    ? { id: conjuntos[0].id, valor: Number(conjuntos[0].daily_budget) / 100 }
+    : null;
+};
+
+const metricas = async (token: string, desde: string, hasta: string) => {
+  const rango = encodeURIComponent(JSON.stringify({ since: desde, until: hasta }));
+  const filas = await todas(
+    token,
+    `act_${CUENTA}/insights?level=campaign&fields=campaign_id,spend,actions,inline_link_click_ctr,cost_per_inline_link_click&time_range=${rango}&limit=500`,
+  );
+  return new Map(filas.map((f) => [f.campaign_id, {
+    gasto: Number(f.spend),
+    leads: Number(f.actions?.find((a: any) => a.action_type === "lead")?.value ?? 0),
+    ctr: f.inline_link_click_ctr ? Number(f.inline_link_click_ctr) : null,
+    cpc: f.cost_per_inline_link_click ? Number(f.cost_per_inline_link_click) : null,
+  }]));
+};
+
+const hace = (dias: number) => new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -64,15 +99,45 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const token = Deno.env.get("META_ADS_TOKEN");
-    if (body.accion === "listar") {
-      return responder(token ? { configurado: true, campanas: await campanasCiudad(token) } : { configurado: false });
-    }
     if (!token) return responder({ error: "Falta el secreto META_ADS_TOKEN en Supabase" });
 
-    const { data: config, error: errorConfig } = await db.from("equilibrio_config").select("fase2_activa").eq("id", 1).single();
-    if (errorConfig) throw new Error(errorConfig.message);
-    // Pausar siempre está permitido; el resto exige la fase 2 activa.
-    if (body.accion !== "pausar" && !config.fase2_activa) return responder({ error: "La fase 2 está desactivada" });
+    if (body.accion === "analisis") {
+      const dias = body.dias === 7 ? 7 : 30;
+      const [campanas, actual, anterior] = await Promise.all([
+        todasLasCampanas(token),
+        metricas(token, hace(dias), hace(1)),
+        metricas(token, hace(dias * 2), hace(dias + 1)),
+      ]);
+      const vacio = { gasto: 0, leads: 0, ctr: null, cpc: null };
+      return responder({
+        desde: hace(dias),
+        hasta: hace(1),
+        campanas: campanas
+          .filter((c) => c.status === "ACTIVE" || actual.has(c.id) || anterior.has(c.id) || NOMBRE.test(c.name))
+          .map((c) => {
+            const p = presupuestoDe(c);
+            return {
+              id: c.id,
+              nombre: c.name,
+              estado: c.status,
+              estadoEfectivo: c.effective_status,
+              tipo: tipoDe(c.name),
+              porZona: NOMBRE.test(c.name),
+              presupuesto: p?.valor ?? null,
+              presupuestoEditable: p !== null,
+              actual: actual.get(c.id) ?? vacio,
+              anterior: anterior.get(c.id) ?? vacio,
+            };
+          }),
+      });
+    }
+
+    // Crear campañas exige la fase 2 activa.
+    if (body.accion === "buscar" || body.accion === "crear") {
+      const { data: config, error } = await db.from("equilibrio_config").select("fase2_activa").eq("id", 1).single();
+      if (error) throw new Error(error.message);
+      if (!config.fase2_activa) return responder({ error: "La fase 2 está desactivada" });
+    }
 
     if (body.accion === "buscar") {
       const q = encodeURIComponent(String(body.q ?? "").slice(0, 80));
@@ -115,52 +180,35 @@ Deno.serve(async (req) => {
       return responder({ ok: true, id, nombre });
     }
 
-    if (body.accion === "activar" || body.accion === "pausar") {
-      const campana = (await campanasCiudad(token)).find((c) => c.id === body.id);
-      if (!campana) return responder({ error: "Solo se pueden cambiar campañas por zona" });
-      if (body.accion === "pausar") {
+    if (["activar", "pausar", "presupuesto"].includes(body.accion)) {
+      // Solo campañas de esta cuenta
+      const campana = (await todasLasCampanas(token)).find((c) => c.id === body.id);
+      if (!campana) return responder({ error: "Campaña no encontrada en la cuenta" });
+
+      if (body.accion === "presupuesto") {
+        const valor = Number(body.presupuesto);
+        if (!(valor >= 1)) return responder({ error: "Presupuesto no válido" });
+        const p = presupuestoDe(campana);
+        if (!p) return responder({ error: "Esta campaña reparte el presupuesto en varios conjuntos; cámbialo en Meta" });
+        await meta(token, p.id, { daily_budget: Math.round(valor * 100) });
+      } else if (body.accion === "pausar") {
         await meta(token, campana.id, { status: "PAUSED" });
       } else {
-        const conjuntos = await todas(token, `${campana.id}/adsets?fields=targeting`);
-        if (conjuntos.some((c) => {
-          const g = c.targeting?.geo_locations;
-          return !g?.cities?.length && !g?.regions?.length;
-        })) {
-          return responder({ error: "La campaña no está limitada a una zona; revísala en Meta" });
+        // Las copias por zona nacen con todo en pausa; en las demás solo se activa la campaña.
+        if (NOMBRE.test(campana.name)) {
+          const conjuntos = await todas(token, `${campana.id}/adsets?fields=targeting`);
+          if (conjuntos.some((c) => {
+            const g = c.targeting?.geo_locations;
+            return !g?.cities?.length && !g?.regions?.length;
+          })) {
+            return responder({ error: "La campaña no está limitada a una zona; revísala en Meta" });
+          }
+          const anuncios = await todas(token, `${campana.id}/ads?fields=id`);
+          for (const o of [...conjuntos, ...anuncios]) await meta(token, o.id, { status: "ACTIVE" });
         }
-        const anuncios = await todas(token, `${campana.id}/ads?fields=id`);
-        for (const o of [...conjuntos, ...anuncios]) await meta(token, o.id, { status: "ACTIVE" });
         await meta(token, campana.id, { status: "ACTIVE" });
       }
       return responder({ ok: true });
-    }
-
-    if (body.accion === "sincronizar") {
-      const filas = await todas(
-        token,
-        `act_${CUENTA}/insights?level=campaign&time_increment=1&date_preset=last_30d&fields=campaign_id,campaign_name,spend,actions&limit=500`,
-      );
-      const registros = filas.flatMap((f) => {
-        const tipo = /inversor/i.test(f.campaign_name)
-          ? "inversores"
-          : /embargad|producto 2/i.test(f.campaign_name) ? "embargados" : null;
-        if (!tipo) return [];
-        const leads = Number(f.actions?.find((a: any) => a.action_type === "lead")?.value ?? 0);
-        return [{
-          fecha: f.date_start,
-          campaign_id: f.campaign_id,
-          campaign_name: f.campaign_name,
-          tipo,
-          gasto: Number(f.spend),
-          leads,
-          updated_at: new Date().toISOString(),
-        }];
-      });
-      if (registros.length) {
-        const { error } = await db.from("meta_gasto_diario").upsert(registros, { onConflict: "fecha,campaign_id" });
-        if (error) throw new Error(error.message);
-      }
-      return responder({ ok: true, filas: registros.length });
     }
 
     return responder({ error: "Acción desconocida" }, 400);

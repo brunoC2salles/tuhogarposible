@@ -24,7 +24,7 @@ const menuItems = [
     items: [
       { title: 'Panel Admin', url: '/', icon: LayoutDashboard },
       { title: 'CRM', url: '/inventario/admin/crm', icon: Users },
-      { title: 'Equilibrio', url: '/inventario/admin/equilibrio', icon: Scale },
+      { title: 'Campañas', url: '/inventario/admin/equilibrio', icon: Scale },
     ],
   },
   {

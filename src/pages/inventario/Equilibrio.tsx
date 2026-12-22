@@ -7,7 +7,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { CreateEditLeadModal } from '@/components/crm/CreateEditLeadModal';
-import { CampanasCiudad, NuevaCampana } from '@/components/crm/CampanasCiudad';
+import { CampanasCiudad, llamar, NuevaCampana } from '@/components/crm/CampanasCiudad';
+import { ListaCampanas, ListaRecomendaciones } from '@/components/crm/AnalisisCampanas';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Campana, mediaDeTipo, recomendar } from '@/lib/campanas';
 import { useLeads } from '@/hooks/useLeads';
 import { supabase } from '@/integrations/supabase/client';
 import { agruparPorZona, FilaZona, TipoLead } from '@/lib/equilibrio';
@@ -18,7 +21,6 @@ import { Lead } from '@/types/crm';
 // Las tablas nuevas todavía no están en los tipos generados.
 const tabla = (nombre: string) => (supabase as any).from(nombre);
 
-interface Gasto { fecha: string; tipo: TipoLead; gasto: number; leads: number }
 interface Sugerencia {
   id: string;
   ciudad: string;
@@ -81,7 +83,14 @@ const Equilibrio = () => {
   const [ratio, setRatio] = useState(1);
   const [ratioTexto, setRatioTexto] = useState('1');
   const [fase2, setFase2] = useState(false);
-  const [gastos, setGastos] = useState<Gasto[]>([]);
+  const [campanas, setCampanas] = useState<Campana[]>([]);
+  const [periodoMeta, setPeriodoMeta] = useState<{ desde: string; hasta: string } | null>(null);
+  const [cargandoMeta, setCargandoMeta] = useState(true);
+  const [errorMeta, setErrorMeta] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [margen, setMargen] = useState(20);
+  const [margenTexto, setMargenTexto] = useState('20');
+  const [pestana, setPestana] = useState('campanas');
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
   const [presupuestos, setPresupuestos] = useState<Record<string, string>>({});
   const [editando, setEditando] = useState<Lead | null>(null);
@@ -89,7 +98,6 @@ const Equilibrio = () => {
   const [verSinZona, setVerSinZona] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nueva, setNueva] = useState<NuevaCampana | null>(null);
-  const [metaConfigurado, setMetaConfigurado] = useState(false);
   const [sugerenciaEnCurso, setSugerenciaEnCurso] = useState<string | null>(null);
 
   const cargarSugerencias = async () => {
@@ -98,13 +106,23 @@ const Equilibrio = () => {
     else setSugerencias(data || []);
   };
 
-  const cargarGastos = async () => {
-    const { data, error } = await tabla('meta_gasto_diario')
-      .select('fecha, tipo, gasto, leads')
-      .gte('fecha', haceDias(30).toISOString().slice(0, 10));
-    if (error) setError('No se pudo cargar el gasto de Meta.');
-    else setGastos(data || []);
+  const cargarMeta = async (d: 7 | 30) => {
+    setCargandoMeta(true);
+    setErrorMeta(null);
+    try {
+      const data = await llamar({ accion: 'analisis', dias: d });
+      setCampanas(data.campanas);
+      setPeriodoMeta({ desde: data.desde, hasta: data.hasta });
+    } catch (e) {
+      setCampanas([]);
+      setPeriodoMeta(null);
+      setErrorMeta((e as Error).message);
+    } finally {
+      setCargandoMeta(false);
+    }
   };
+
+  useEffect(() => { cargarMeta(dias); }, [dias]);
 
   useEffect(() => {
     tabla('equilibrio_config').select('*').eq('id', 1).single().then(({ data, error }: any) => {
@@ -112,8 +130,9 @@ const Equilibrio = () => {
       setRatio(Number(data.inversores_por_embargado));
       setRatioTexto(String(data.inversores_por_embargado).replace('.', ','));
       setFase2(data.fase2_activa);
+      setMargen(Number(data.margen_cpl));
+      setMargenTexto(String(data.margen_cpl));
     });
-    cargarGastos();
     cargarSugerencias();
   }, []);
 
@@ -132,6 +151,31 @@ const Equilibrio = () => {
     if (n !== ratio && (await guardarConfig({ inversores_por_embargado: n }))) setRatio(n);
   };
 
+  const guardarMargen = async () => {
+    const n = Number(margenTexto.replace(',', '.'));
+    if (!(n > 0)) return setMargenTexto(String(margen));
+    if (n !== margen && (await guardarConfig({ margen_cpl: n }))) setMargen(n);
+  };
+
+  const accionCampana = async (c: Campana, accion: 'activar' | 'pausar' | 'presupuesto', presupuesto?: number) => {
+    const pregunta =
+      accion === 'presupuesto'
+        ? `Cambiar el presupuesto de "${c.nombre}" de ${euros2(c.presupuesto ?? 0)} a ${euros2(presupuesto!)} por día. ¿Continuar?`
+        : accion === 'activar'
+          ? `Activar "${c.nombre}" empieza a gastar en Meta. ¿Continuar?`
+          : `¿Pausar "${c.nombre}"?`;
+    if (!window.confirm(pregunta)) return false;
+    setErrorMeta(null);
+    try {
+      await llamar({ accion, id: c.id, presupuesto });
+      await cargarMeta(dias);
+      return true;
+    } catch (e) {
+      setErrorMeta((e as Error).message);
+      return false;
+    }
+  };
+
   const leadsPeriodo = useMemo(() => {
     const desde = haceDias(dias).getTime();
     return leads.filter(l => new Date(l.created_at).getTime() >= desde);
@@ -140,12 +184,14 @@ const Equilibrio = () => {
   const { filas, sinZona } = useMemo(() => agruparPorZona(leadsPeriodo, ratio), [leadsPeriodo, ratio]);
   const total = (t: TipoLead) => leadsPeriodo.filter(l => l.stage === t).length;
 
-  const desdeGasto = haceDias(dias).toISOString().slice(0, 10);
-  const gastoDe = (t: TipoLead) =>
-    gastos
-      .filter(g => g.tipo === t && g.fecha >= desdeGasto)
-      .reduce((a, g) => ({ gasto: a.gasto + Number(g.gasto), leads: a.leads + g.leads }), { gasto: 0, leads: 0 });
-  const ultimaFecha = gastos.reduce((m, g) => (g.fecha > m ? g.fecha : m), '');
+  const recomendaciones = recomendar(
+    campanas,
+    margen,
+    filas,
+    { inversores: total('inversores'), embargados: total('embargados') },
+    ratio,
+  );
+  const dia = (f: string) => f.split('-').reverse().join('/');
 
   // Una zona ya decidida no se vuelve a sugerir durante 7 días (o mientras esté aprobada sin aplicar).
   const decisionDe = (f: FilaZona) =>
@@ -204,8 +250,8 @@ const Equilibrio = () => {
     <AdminLayout>
       <div className="container mx-auto px-4 py-6 space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">Equilibrio por zona</h1>
-          <p className="text-muted-foreground mt-1">Inversores y embargados cualificados</p>
+          <h1 className="text-3xl font-bold">Análisis de campañas</h1>
+          <p className="text-muted-foreground mt-1">Rendimiento en Meta y equilibrio entre inversores y embargados</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
@@ -229,6 +275,18 @@ const Equilibrio = () => {
             />
           </div>
           <div className="flex items-center gap-2">
+            <Label htmlFor="margen" className="text-sm text-muted-foreground">Margen de CPL (%):</Label>
+            <Input
+              id="margen"
+              inputMode="decimal"
+              className="h-8 w-20"
+              value={margenTexto}
+              onChange={e => setMargenTexto(e.target.value)}
+              onBlur={guardarMargen}
+              onKeyDown={e => e.key === 'Enter' && guardarMargen()}
+            />
+          </div>
+          <div className="flex items-center gap-2">
             <Switch
               id="fase2"
               checked={fase2}
@@ -236,7 +294,7 @@ const Equilibrio = () => {
                 if (await guardarConfig({ fase2_activa: v })) setFase2(v);
               }}
             />
-            <Label htmlFor="fase2" className="text-sm">Sugerencias de campaña (fase 2)</Label>
+            <Label htmlFor="fase2" className="text-sm">Crear campañas por zona (fase 2)</Label>
           </div>
         </div>
 
@@ -244,7 +302,7 @@ const Equilibrio = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {TIPOS.map(t => {
-            const g = gastoDe(t);
+            const g = mediaDeTipo(campanas, t);
             return (
               <Card key={t} className={`border-l-4 ${COLOR[t].borde}`}>
                 <CardHeader className="pb-2">
@@ -253,18 +311,48 @@ const Equilibrio = () => {
                 <CardContent className="space-y-1">
                   <div className="text-2xl font-bold">{total(t)} leads en el CRM</div>
                   <p className="text-sm text-muted-foreground">
-                    Meta: {euros2(g.gasto)} · {g.leads} leads · {g.leads ? `${euros2(g.gasto / g.leads)} por lead` : 'sin coste por lead'}
+                    {errorMeta || cargandoMeta
+                      ? 'Meta: sin datos todavía'
+                      : `Meta: ${euros2(g.gasto)} · ${g.leads} leads · ${g.media !== null ? `CPL ${euros2(g.media)}` : 'sin CPL'}`}
                   </p>
                 </CardContent>
               </Card>
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Gasto total por tipo de campaña, no por zona.
-          {ultimaFecha && ` Datos de Meta hasta el ${ultimaFecha.split('-').reverse().join('/')}.`}
-        </p>
+        {periodoMeta && (
+          <p className="text-xs text-muted-foreground">
+            Datos de Meta del {dia(periodoMeta.desde)} al {dia(periodoMeta.hasta)}. Los leads del CRM incluyen hoy.
+          </p>
+        )}
+        {errorMeta && <p className="text-sm text-destructive">{errorMeta}</p>}
+        {aviso && <p className="text-sm">{aviso}</p>}
 
+        <Tabs value={pestana} onValueChange={setPestana}>
+          <TabsList className="flex h-auto w-full flex-wrap justify-start sm:inline-flex sm:w-auto">
+            <TabsTrigger value="campanas">Campañas</TabsTrigger>
+            <TabsTrigger value="recomendaciones">Recomendaciones ({recomendaciones.length})</TabsTrigger>
+            <TabsTrigger value="zonas">Zonas</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="campanas" className="space-y-3">
+            {fase2 && (
+              <Button size="sm" onClick={() => setNueva({ tipo: 'embargados', ambito: 'region', lugar: '', presupuesto: '' })}>
+                Nueva campaña por zona
+              </Button>
+            )}
+            <ListaCampanas campanas={campanas} margen={margen} cargando={cargandoMeta} onAccion={accionCampana} />
+          </TabsContent>
+
+          <TabsContent value="recomendaciones">
+            <ListaRecomendaciones
+              recomendaciones={recomendaciones}
+              onAccion={accionCampana}
+              onVerZonas={() => setPestana('zonas')}
+            />
+          </TabsContent>
+
+          <TabsContent value="zonas" className="space-y-6">
         {fase2 && (
           <p className="text-sm text-muted-foreground">
             Aprobar solo guarda tu decisión. La campaña se crea, en pausa, con el botón «Crear campaña».
@@ -360,7 +448,7 @@ const Equilibrio = () => {
                   </span>
                   <Button
                     size="sm"
-                    disabled={!metaConfigurado}
+                    disabled={!periodoMeta}
                     onClick={() => {
                       setSugerenciaEnCurso(s.id);
                       setNueva({ tipo: s.tipo_falta, ambito: esCiudadGrande(s.ciudad) ? 'city' : 'region', lugar: nombreBusqueda(s.ciudad), presupuesto: String(s.presupuesto_dia ?? '') });
@@ -374,19 +462,6 @@ const Equilibrio = () => {
               ))}
             </CardContent>
           </Card>
-        )}
-
-        {fase2 && (
-          <CampanasCiudad
-            nueva={nueva}
-            setNueva={n => {
-              if (!n) setSugerenciaEnCurso(null);
-              setNueva(n);
-            }}
-            onConfigurado={setMetaConfigurado}
-            onCreada={() => sugerenciaEnCurso && marcarAplicada(sugerenciaEnCurso)}
-            onSincronizado={cargarGastos}
-          />
         )}
 
         {sinZona.length > 0 && (
@@ -410,7 +485,22 @@ const Equilibrio = () => {
             )}
           </div>
         )}
+          </TabsContent>
+        </Tabs>
       </div>
+
+      <CampanasCiudad
+        nueva={nueva}
+        setNueva={n => {
+          if (!n) setSugerenciaEnCurso(null);
+          setNueva(n);
+        }}
+        onCreada={nombre => {
+          if (sugerenciaEnCurso) marcarAplicada(sugerenciaEnCurso);
+          setAviso(`Creada en pausa: ${nombre}`);
+          cargarMeta(dias);
+        }}
+      />
 
       <CreateEditLeadModal
         open={editando !== null}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,10 +12,9 @@ export interface NuevaCampana {
   presupuesto: string;
 }
 
-interface Campana { id: string; name: string; status: string; effective_status: string }
 interface Ciudad { key: string; nombre: string; region: string }
 
-const llamar = async (cuerpo: Record<string, unknown>) => {
+export const llamar = async (cuerpo: Record<string, unknown>) => {
   const { data, error } = await supabase.functions.invoke('meta-campanas', { body: cuerpo });
   if (error) throw new Error('No se pudo conectar con Meta.');
   if (data.error) throw new Error(data.error);
@@ -26,14 +24,10 @@ const llamar = async (cuerpo: Record<string, unknown>) => {
 interface Props {
   nueva: NuevaCampana | null;
   setNueva: (n: NuevaCampana | null) => void;
-  onConfigurado: (ok: boolean) => void;
-  onCreada: () => void;
-  onSincronizado: () => void;
+  onCreada: (nombre: string) => void;
 }
 
-export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSincronizado }: Props) => {
-  const [configurado, setConfigurado] = useState<boolean | null>(null);
-  const [campanas, setCampanas] = useState<Campana[]>([]);
+export const CampanasCiudad = ({ nueva, setNueva, onCreada }: Props) => {
   const [ciudades, setCiudades] = useState<Ciudad[]>([]);
   const [elegida, setElegida] = useState<Ciudad | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -51,14 +45,6 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
     }
   };
 
-  const cargar = async () => {
-    const data = await llamar({ accion: 'listar' });
-    setConfigurado(data.configurado);
-    onConfigurado(data.configurado);
-    setCampanas(data.campanas || []);
-  };
-
-  useEffect(() => { ejecutar(cargar); }, []);
   useEffect(() => { setCiudades([]); setElegida(null); setMensaje(null); }, [nueva?.tipo, nueva?.ambito, nueva === null]);
 
   const buscar = () => ejecutar(async () => {
@@ -78,62 +64,10 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
       presupuesto: Number(nueva!.presupuesto.replace(',', '.')),
     });
     setNueva(null);
-    onCreada();
-    await cargar();
-    setMensaje(`Creada en pausa: ${data.nombre}`);
+    onCreada(data.nombre);
   });
 
-  const cambiar = (c: Campana, accion: 'activar' | 'pausar') => {
-    if (accion === 'activar' && !window.confirm(`Activar "${c.name}" empieza a gastar en Meta. ¿Continuar?`)) return;
-    ejecutar(async () => {
-      await llamar({ accion, id: c.id });
-      await cargar();
-    });
-  };
-
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle>Campañas por zona</CardTitle>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!configurado || ocupado}
-            onClick={() => ejecutar(async () => {
-              await llamar({ accion: 'sincronizar' });
-              onSincronizado();
-              setMensaje('Gasto actualizado.');
-            })}
-          >
-            Actualizar gasto
-          </Button>
-          <Button size="sm" disabled={!configurado || ocupado} onClick={() => setNueva({ tipo: 'embargados', ambito: 'region', lugar: '', presupuesto: '' })}>
-            Nueva campaña
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {configurado === false && (
-          <p className="text-sm text-muted-foreground">Falta guardar el secreto META_ADS_TOKEN en Supabase.</p>
-        )}
-        {configurado && campanas.length === 0 && (
-          <p className="text-sm text-muted-foreground">Todavía no hay campañas por zona.</p>
-        )}
-        {campanas.map(c => (
-          <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
-            <span className="flex-1 min-w-[220px]">{c.name.replace('THP Ciudad - ', '')}</span>
-            <span className={c.status === 'ACTIVE' ? 'text-emerald-600' : 'text-muted-foreground'}>
-              {c.status === 'ACTIVE' ? 'Activa' : 'Pausada'}
-            </span>
-            <Button size="sm" variant="outline" disabled={ocupado} onClick={() => cambiar(c, c.status === 'ACTIVE' ? 'pausar' : 'activar')}>
-              {c.status === 'ACTIVE' ? 'Pausar' : 'Activar'}
-            </Button>
-          </div>
-        ))}
-        {mensaje && !nueva && <p className="text-sm">{mensaje}</p>}
-      </CardContent>
-
       <Dialog open={nueva !== null} onOpenChange={abierto => !abierto && setNueva(null)}>
         <DialogContent>
           <DialogHeader>
@@ -176,6 +110,5 @@ export const CampanasCiudad = ({ nueva, setNueva, onConfigurado, onCreada, onSin
           )}
         </DialogContent>
       </Dialog>
-    </Card>
   );
 };
