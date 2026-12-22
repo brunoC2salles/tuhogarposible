@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CreateEditLeadModal } from '@/components/crm/CreateEditLeadModal';
+import { CampanasCiudad, NuevaCampana } from '@/components/crm/CampanasCiudad';
 import { useLeads } from '@/hooks/useLeads';
 import { supabase } from '@/integrations/supabase/client';
 import { agruparPorCiudad, FilaCiudad, TipoLead } from '@/lib/equilibrio';
@@ -46,11 +47,22 @@ const Equilibrio = () => {
   const [presupuestos, setPresupuestos] = useState<Record<string, string>>({});
   const [editando, setEditando] = useState<Lead | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nueva, setNueva] = useState<NuevaCampana | null>(null);
+  const [metaConfigurado, setMetaConfigurado] = useState(false);
+  const [sugerenciaEnCurso, setSugerenciaEnCurso] = useState<string | null>(null);
 
   const cargarSugerencias = async () => {
     const { data, error } = await tabla('equilibrio_sugerencias').select('*').order('created_at', { ascending: false });
     if (error) setError('No se pudieron cargar las sugerencias.');
     else setSugerencias(data || []);
+  };
+
+  const cargarGastos = async () => {
+    const { data, error } = await tabla('meta_gasto_diario')
+      .select('fecha, tipo, gasto, leads')
+      .gte('fecha', haceDias(30).toISOString().slice(0, 10));
+    if (error) setError('No se pudo cargar el gasto de Meta.');
+    else setGastos(data || []);
   };
 
   useEffect(() => {
@@ -60,13 +72,7 @@ const Equilibrio = () => {
       setRatioTexto(String(data.inversores_por_embargado).replace('.', ','));
       setFase2(data.fase2_activa);
     });
-    tabla('meta_gasto_diario')
-      .select('fecha, tipo, gasto, leads')
-      .gte('fecha', haceDias(30).toISOString().slice(0, 10))
-      .then(({ data, error }: any) => {
-        if (error) return setError('No se pudo cargar el gasto de Meta.');
-        setGastos(data || []);
-      });
+    cargarGastos();
     cargarSugerencias();
   }, []);
 
@@ -209,7 +215,7 @@ const Equilibrio = () => {
             <CardHeader>
               <CardTitle>Sugerencias</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Aprobar guarda tu decisión. Todavía no cambia nada en Meta Ads.
+                Aprobar solo guarda tu decisión. La campaña se crea, en pausa, con el botón «Crear campaña».
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -240,6 +246,16 @@ const Equilibrio = () => {
                         {s.ciudad}: {s.cantidad_falta} {singular(s.tipo_falta, s.cantidad_falta)},{' '}
                         {formatoEuros(Number(s.presupuesto_dia))} por día
                       </span>
+                      <Button
+                        size="sm"
+                        disabled={!metaConfigurado}
+                        onClick={() => {
+                          setSugerenciaEnCurso(s.id);
+                          setNueva({ tipo: s.tipo_falta, ciudad: s.ciudad, presupuesto: String(s.presupuesto_dia ?? '') });
+                        }}
+                      >
+                        Crear campaña
+                      </Button>
                       <Button size="sm" variant="outline" onClick={() => marcarAplicada(s.id)}>Marcar aplicada</Button>
                       <Button size="sm" variant="ghost" onClick={() => anular(s.id)}>Anular</Button>
                     </div>
@@ -248,6 +264,19 @@ const Equilibrio = () => {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {fase2 && (
+          <CampanasCiudad
+            nueva={nueva}
+            setNueva={n => {
+              if (!n) setSugerenciaEnCurso(null);
+              setNueva(n);
+            }}
+            onConfigurado={setMetaConfigurado}
+            onCreada={() => sugerenciaEnCurso && marcarAplicada(sugerenciaEnCurso)}
+            onSincronizado={cargarGastos}
+          />
         )}
 
         <Card>
