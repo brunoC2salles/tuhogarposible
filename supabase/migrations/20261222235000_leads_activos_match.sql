@@ -1,6 +1,7 @@
 -- Sincronización desde Inmolender (operaciones y respuestas de WhatsApp) para el filtro "Leads activos".
 CREATE TABLE public.sync_operaciones (
-  operacion_id text PRIMARY KEY,
+  id bigserial PRIMARY KEY,
+  operacion_id text NOT NULL,
   estado text NOT NULL,
   telefono9 text,
   email text,
