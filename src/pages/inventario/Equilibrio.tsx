@@ -50,6 +50,8 @@ const Equilibrio = () => {
   const [nueva, setNueva] = useState<NuevaCampana | null>(null);
   const [formularios, setFormularios] = useState<Record<TipoLead, Formulario> | null>(null);
   const [ajustes, setAjustes] = useState(false);
+  const [soloActivos, setSoloActivos] = useState(false);
+  const [activos, setActivos] = useState<Set<string> | null>(null);
 
   const cargarMeta = async (d: 7 | 30) => {
     setCargandoMeta(true);
@@ -83,6 +85,13 @@ const Equilibrio = () => {
       setFase2(data.fase2_activa);
       setMargen(Number(data.margen_cpl));
       setMargenTexto(String(data.margen_cpl));
+    });
+  }, []);
+
+  useEffect(() => {
+    tabla('leads_activos').select('lead_id').then(({ data, error }: any) => {
+      if (error) return setError('No se pudieron cargar los leads activos.');
+      setActivos(new Set(data.map((f: { lead_id: string }) => f.lead_id)));
     });
   }, []);
 
@@ -126,10 +135,12 @@ const Equilibrio = () => {
     }
   };
 
+  // En "activos", los embargados cuentan todos, sin período; los inversores siguen igual.
   const leadsPeriodo = useMemo(() => {
     const desde = haceDias(dias).getTime();
-    return leads.filter(l => new Date(l.created_at).getTime() >= desde);
-  }, [leads, dias]);
+    const enPeriodo = (l: (typeof leads)[number]) => new Date(l.created_at).getTime() >= desde;
+    return leads.filter(l => (soloActivos && l.stage === 'embargados' ? !!activos?.has(l.id) : enPeriodo(l)));
+  }, [leads, dias, soloActivos, activos]);
 
   const { filas, sinZona } = useMemo(() => agruparPorZona(leadsPeriodo, ratio), [leadsPeriodo, ratio]);
   const total = (t: TipoLead) => leadsPeriodo.filter(l => l.stage === t).length;
@@ -176,11 +187,24 @@ const Equilibrio = () => {
               </Button>
             ))}
           </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant={soloActivos ? 'outline' : 'default'} onClick={() => setSoloActivos(false)}>
+              Todos los leads
+            </Button>
+            <Button size="sm" variant={soloActivos ? 'default' : 'outline'} disabled={!activos} onClick={() => setSoloActivos(true)}>
+              Leads activos
+            </Button>
+          </div>
           <Button size="sm" variant="ghost" aria-expanded={ajustes} onClick={() => setAjustes(v => !v)}>
             Ajustes
             {ajustes ? <ChevronUp className="ml-1 h-4 w-4" /> : <ChevronDown className="ml-1 h-4 w-4" />}
           </Button>
         </div>
+        {soloActivos && (
+          <p className="text-xs text-muted-foreground">
+            Embargados: con operación en curso o que respondieron por WhatsApp, de cualquier fecha. Inversores: todos los de los últimos {dias} días.
+          </p>
+        )}
         {ajustes && (
         <div className="flex flex-wrap items-center gap-4 rounded-lg border p-3">
           <div className="flex items-center gap-2">
