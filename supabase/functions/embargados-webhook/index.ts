@@ -1,14 +1,15 @@
-// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026 y 21/12/2026)
+// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026, 21/12/2026 y 29/12/2026)
 // Recibe de Make los leads del formulario Meta "producto 2" (Embargados), los cualifica,
 // los guarda en el CRM y envia los aptos a la planilla de Inmolender.
-// 19/12/2026 (nueva regla, decision de Bruno): apto solo si se cumplen LAS TRES condiciones:
+// Regla de cualificacion (29/12/2026, decision de Bruno): apto solo si se cumplen LAS DOS condiciones:
 //   1) caja neta (valor de mercado - deuda pendiente) > valor de mercado x 40 % (admin_settings.embargados_umbral_caja)
-//   2) 10 o mas meses de retraso (21/12/2026: antes 3)
-//   3) respuesta "si" a "estas dispuesto a vender la vivienda y tener la opcion de alquiler con derecho a compra"
+//   2) 3 o mas meses de retraso
+//   La pregunta sobre vender la vivienda (19/12/2026) ya no existe: no se pide, no se guarda ni se evalua.
 //   Excepcion (20/10/2026): situacion "estoy en proceso de ejecucion hipotecaria" -> siempre apto.
 //   Apto -> CRM principal, etapa "embargados" + planilla de Inmolender.
-//   No apto (incluye 0-9 meses, respuesta "no" / sin respuesta, importes o meses ilegibles) ->
+//   No apto (incluye 0-2 meses, importes o meses ilegibles) ->
 //   CRM principal, etapa "descualificados" (embargado = true). NUNCA va a Inmolender.
+// 29/12/2026: campo "ingresos" (ingresos del hogar): se guarda y va a Inmolender; no interviene en la cualificacion.
 // Importes de texto libre que no se pueden leer -> descualificado con motivo "Revisar".
 // 03/11/2026: los aptos tambien van a la planilla "embargados a inmolender"
 //   (Make: "Embargados cualificados a planilla Inmolender", admin_settings.embargados_inmolender_url).
@@ -23,7 +24,7 @@
 //   "¿Qué edad tienes?" -> edad (opcionales). A Inmolender van zona (texto real), edad y plazo = 75 - edad (en años).
 //   Sin edad legible (o edad fuera de 18-74) -> plazo por defecto 20 y nota "Revisar edad".
 // Body (form-urlencoded o JSON): secret, meta_lead_id, nombre, email, telefono, importe_inicial, pagado, pendiente,
-//   meses_retraso, valor_mercado, dispuesto_vender (19/12/2026), y opcionales puede_pagar, situacion, zona, edad,
+//   meses_retraso, valor_mercado, y opcionales puede_pagar, situacion, zona, edad, ingresos (29/12/2026),
 //   campaign_name, form_id, created_time.
 // ?dry=1: calcula y devuelve el resultado sin guardar ni enviar.
 // 22/11/2026: tambien recibe los leads del formulario Tally "Soluciones para tu hipoteca y tu liquidez"
@@ -44,7 +45,7 @@ const AGENTE_EMBARGADOS = "de6eade7-9a34-4397-986d-6001d44c5760";
 const EDAD_LIMITE = 75;
 const PLAZO_DEFECTO = 20;
 // 19/12/2026: meses minimos de retraso para ser apto
-const MESES_MINIMOS = 10; // 21/12/2026: antes 3
+const MESES_MINIMOS = 3; // 29/12/2026: antes 10
 
 // Respuestas del formulario como texto para las notas del lead en el CRM principal
 export function notasEmbargado(respuestas: Record<string, unknown>): string {
@@ -172,15 +173,6 @@ export function parseMeses(raw: unknown): number | null {
   return meses > 240 ? null : meses; // mas de 20 años de retraso = respuesta no fiable (p. ej. "2023")
 }
 
-// 19/12/2026: "¿Estas dispuesto a vender la vivienda y tener la opcion de alquiler con derecho a compra?" (si / no)
-export function parseVender(raw: unknown): boolean | null {
-  const s = norm(raw);
-  if (!s) return null;
-  if (/^(si|yes)\b/.test(s)) return true;
-  if (/^no\b/.test(s)) return false;
-  return null;
-}
-
 // 22/11/2026: duplicado por persona (regla de 90 dias)
 const DIAS_DUPLICADO = 90;
 export function ultimos9(x: unknown): string | null {
@@ -273,7 +265,7 @@ Deno.serve(async (req) => {
     const edad = parseEdad(edadTexto);
     const { plazo, valido: edadValida } = plazoPorEdad(edad);
 
-    // 19/12/2026: nueva regla = caja neta > umbral Y >= MESES_MINIMOS (10) meses de retraso Y dispuesto a vender
+    // 29/12/2026: regla = caja neta > umbral Y >= MESES_MINIMOS (3) meses de retraso
     const motivos: string[] = [];
     let caja: number | null = null;
     let minimo: number | null = null;
@@ -298,11 +290,7 @@ Deno.serve(async (req) => {
       mesesOk = meses >= MESES_MINIMOS;
       if (!mesesOk) motivos.push(`Solo ${meses} ${meses === 1 ? "mes" : "meses"} de retraso (mínimo ${MESES_MINIMOS})`);
     }
-    const vender = parseVender(b.dispuesto_vender);
-    if (vender === null) motivos.push("Sin respuesta clara sobre vender la vivienda");
-    else if (vender === false) motivos.push("No está dispuesto a vender la vivienda");
-
-    let cualificado = cajaOk && mesesOk && vender === true;
+    let cualificado = cajaOk && mesesOk;
     let motivo: string | null = cualificado ? null : motivos.join(" · ");
     const porEjecucion = enEjecucionHipotecaria(b.situacion);
     if (porEjecucion) { cualificado = true; motivo = null; }
@@ -314,10 +302,11 @@ Deno.serve(async (req) => {
       "Meses de retraso": clean(b.meses_retraso),
       "Valor de mercado actual": clean(b.valor_mercado),
     };
-    if (clean(b.dispuesto_vender)) respuestas["¿Dispuesto a vender y alquiler con derecho a compra?"] = clean(b.dispuesto_vender);
     if (clean(b.puede_pagar)) respuestas["¿Puede pagar la hipoteca?"] = clean(b.puede_pagar);
     if (clean(b.situacion)) respuestas["Situación"] = clean(b.situacion);
     if (zona) respuestas["¿Dónde vive actualmente?"] = zona;
+    const ingresos = clean(b.ingresos);
+    if (ingresos) respuestas["Ingresos del hogar"] = ingresos;
     if (edadTexto) {
       respuestas["Edad"] = edadTexto;
       respuestas["Plazo calculado"] = edadValida ? `${plazo} años (75 - edad)` : `${plazo} años por defecto (Revisar edad)`;
@@ -332,7 +321,7 @@ Deno.serve(async (req) => {
 
     const resultado = {
       cualificado, por_ejecucion: porEjecucion, motivo, caja_neta: caja, umbral: minimo, valores,
-      meses, dispuesto_vender: vender, zona, edad, plazo,
+      meses, zona, edad, plazo, ingresos,
     };
     if (dry) return json({ ok: true, dry: true, ...resultado });
 
@@ -348,7 +337,7 @@ Deno.serve(async (req) => {
         motivo_descualificacion: motivo,
         respuestas: {
           ...respuestas,
-          _valores: { ...valores, edad, plazo, meses },
+          _valores: { ...valores, edad, plazo, meses, ingresos },
           _meta: { form_id: clean(b.form_id), created_time: clean(b.created_time) },
         },
         source: "meta_ads",
@@ -449,6 +438,8 @@ Deno.serve(async (req) => {
         zona,
         edad: edad ?? "",
         plazo,
+        // 29/12/2026: ingresos del hogar, tal como se respondio
+        ingresos,
         lead_id: lead.id,
       };
       let enCola = !enHorarioInmolender();
