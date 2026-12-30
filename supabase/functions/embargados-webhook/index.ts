@@ -1,7 +1,8 @@
 // embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026, 21/12/2026 y 29/12/2026)
 // Recibe de Make los leads del formulario Meta "producto 2" (Embargados), los cualifica,
 // los guarda en el CRM y envia los aptos a la planilla de Inmolender.
-// Regla de cualificacion (29/12/2026, decision de Bruno): apto solo si se cumplen LAS DOS condiciones:
+// 30/12/2026 (decision de Bruno): TODOS los leads son aptos. La regla siguiente solo genera alertas de viabilidad.
+// Regla anterior (29/12/2026): apto solo si se cumplian LAS DOS condiciones:
 //   1) caja neta (valor de mercado - deuda pendiente) > valor de mercado x 40 % (admin_settings.embargados_umbral_caja)
 //   2) 3 o mas meses de retraso
 //   La pregunta sobre vender la vivienda (19/12/2026) ya no existe: no se pide, no se guarda ni se evalua.
@@ -290,10 +291,11 @@ Deno.serve(async (req) => {
       mesesOk = meses >= MESES_MINIMOS;
       if (!mesesOk) motivos.push(`Solo ${meses} ${meses === 1 ? "mes" : "meses"} de retraso (mínimo ${MESES_MINIMOS})`);
     }
-    let cualificado = cajaOk && mesesOk;
-    let motivo: string | null = cualificado ? null : motivos.join(" · ");
+    // 30/12/2026 (decision de Bruno): todos los leads son aptos, sea cual sea su situacion.
+    //   Caja neta y meses solo se registran como alerta de viabilidad; ya no descualifican.
+    const cualificado: boolean = true;
+    const motivo: string | null = null;
     const porEjecucion = enEjecucionHipotecaria(b.situacion);
-    if (porEjecucion) { cualificado = true; motivo = null; }
 
     const respuestas: Record<string, unknown> = {
       "Importe inicial de la hipoteca": clean(b.importe_inicial),
@@ -317,6 +319,7 @@ Deno.serve(async (req) => {
     }
     if (meses !== null) respuestas["Meses de retraso (leído)"] = String(meses);
     if (porEjecucion) respuestas["Cualificado por"] = "Situación: en proceso de ejecución hipotecaria";
+    if (!porEjecucion && !(cajaOk && mesesOk)) respuestas["Alertas de viabilidad"] = motivos.join(" · ");
     if (clean(b.campaign_name)) respuestas["Campaña"] = clean(b.campaign_name);
 
     const resultado = {
