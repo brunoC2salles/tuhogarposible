@@ -1,17 +1,12 @@
-// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026, 21/12/2026 y 29/12/2026)
-// Recibe de Make los leads del formulario Meta "producto 2" (Embargados), los cualifica,
+// embargados-webhook (20/10/2026, actualizado 03/11/2026, 06/11/2026, 19/12/2026, 21/12/2026, 29/12/2026 y 02/01/2027)
+// Recibe de Make los leads del formulario Meta de Embargados y de la web, los cualifica,
 // los guarda en el CRM y envia los aptos a la planilla de Inmolender.
-// 30/12/2026 (decision de Bruno): TODOS los leads son aptos. La regla siguiente solo genera alertas de viabilidad.
-// Regla anterior (29/12/2026): apto solo si se cumplian LAS DOS condiciones:
-//   1) caja neta (valor de mercado - deuda pendiente) > valor de mercado x 40 % (admin_settings.embargados_umbral_caja)
-//   2) 3 o mas meses de retraso
-//   La pregunta sobre vender la vivienda (19/12/2026) ya no existe: no se pide, no se guarda ni se evalua.
-//   Excepcion (20/10/2026): situacion "estoy en proceso de ejecucion hipotecaria" -> siempre apto.
+// 02/01/2027 (decision de Bruno): apto solo con 4 o mas meses de retraso. Nuevo formulario Meta:
+//   nombre, correo, telefono y meses de retraso. Es la UNICA condicion (sin 40 % ni excepcion de ejecucion).
 //   Apto -> CRM principal, etapa "embargados" + planilla de Inmolender.
-//   No apto (incluye 0-2 meses, importes o meses ilegibles) ->
-//   CRM principal, etapa "descualificados" (embargado = true). NUNCA va a Inmolender.
-// 29/12/2026: campo "ingresos" (ingresos del hogar): se guarda y va a Inmolender; no interviene en la cualificacion.
-// Importes de texto libre que no se pueden leer -> descualificado con motivo "Revisar".
+//   No apto (0-3 meses o meses ilegibles) -> CRM principal, etapa "descualificados". NUNCA va a Inmolender.
+//   Los datos que no llegan van a la planilla como 0 (texto) o 1 (valor de vivienda, capital pendiente y plazo).
+//   La caja neta (admin_settings.embargados_umbral_caja) solo genera alerta si llegan los importes.
 // 03/11/2026: los aptos tambien van a la planilla "embargados a inmolender"
 //   (Make: "Embargados cualificados a planilla Inmolender", admin_settings.embargados_inmolender_url).
 // 06/11/2026: Spoki desactivado (SPOKI_ACTIVO = false): el WhatsApp de bienvenida lo manda Inmolender.
@@ -19,19 +14,13 @@
 // 09/11/2026: los leads se crean en el CRM principal (tabla leads) con embargado = true (etiqueta "Embargado"),
 //   asignados a Albert, con las respuestas del formulario en notas. Se crean aunque el telefono/correo ya exista.
 //   embargados_leads se mantiene como registro (duplicados por meta_lead_id).
-// 11/11/2026: al webhook de Inmolender tambien van precio_vivienda (valor de mercado) y max_a_financiar (capital pendiente)
-//   como numero (0 si no se puede leer), para la planilla "embargados a inmolender v2" (Make: "... v2").
-// 12/11/2026: formulario Meta "Embargados Nuevo" con 2 preguntas: "¿Dónde vives actualmente?" -> zona y
-//   "¿Qué edad tienes?" -> edad (opcionales). A Inmolender van zona (texto real), edad y plazo = 75 - edad (en años).
-//   Sin edad legible (o edad fuera de 18-74) -> plazo por defecto 20 y nota "Revisar edad".
-// Body (form-urlencoded o JSON): secret, meta_lead_id, nombre, email, telefono, importe_inicial, pagado, pendiente,
-//   meses_retraso, valor_mercado, y opcionales puede_pagar, situacion, zona, edad, ingresos (29/12/2026),
+// 12/11/2026: con edad, plazo = 75 - edad (en años); edad ilegible o fuera de 18-74 -> 20 y nota "Revisar edad".
+// Body (form-urlencoded o JSON): secret, meta_lead_id, nombre, email, telefono, meses_retraso,
+//   y opcionales importe_inicial, pagado, pendiente, valor_mercado, puede_pagar, situacion, zona, edad, ingresos,
 //   campaign_name, form_id, created_time.
 // ?dry=1: calcula y devuelve el resultado sin guardar ni enviar.
-// 22/11/2026: tambien recibe los leads del formulario Tally "Soluciones para tu hipoteca y tu liquidez"
-//   (Make: "Tally - Embargados orgánicos", meta_lead_id = "tally_<submissionId>").
-//   Duplicado por persona: si el mismo telefono (ultimos 9 digitos) o el mismo correo ya entro en
-//   embargados_leads en los ultimos 90 dias (Meta o Tally), se descarta: no se crea ni se envia a Inmolender.
+// 22/11/2026: duplicado por persona: si el mismo telefono (ultimos 9 digitos) o el mismo correo ya entro en
+//   embargados_leads en los ultimos 90 dias, se descarta: no se crea ni se envia a Inmolender.
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -45,8 +34,8 @@ const AGENTE_EMBARGADOS = "de6eade7-9a34-4397-986d-6001d44c5760";
 // 12/11/2026: plazo = EDAD_LIMITE - edad; sin edad valida -> PLAZO_DEFECTO (regla del 10/11/2026)
 const EDAD_LIMITE = 75;
 const PLAZO_DEFECTO = 20;
-// 19/12/2026: meses minimos de retraso para ser apto
-const MESES_MINIMOS = 3; // 29/12/2026: antes 10
+// 02/01/2027: meses minimos de retraso para ser apto
+const MESES_MINIMOS = 4;
 
 // Respuestas del formulario como texto para las notas del lead en el CRM principal
 export function notasEmbargado(respuestas: Record<string, unknown>): string {
@@ -145,7 +134,7 @@ function telefonoInmolender(x: string): string {
   return d;
 }
 
-// "estoy_en_proceso_de_ejecución_hipotecaria_" (opcion del formulario Meta), sin depender de acentos ni separadores
+// "estoy_en_proceso_de_ejecución_hipotecaria_" (opcion del formulario de la web), sin depender de acentos ni separadores
 const norm = (v: unknown) =>
   clean(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 export const enEjecucionHipotecaria = (situacion: unknown) =>
@@ -260,41 +249,32 @@ Deno.serve(async (req) => {
       valor_mercado: parseValorMercado(b.valor_mercado),
     };
 
-    // 12/11/2026: zona y edad (formulario "Embargados Nuevo")
+    // 12/11/2026: zona y edad (formulario de la web)
     const zona = clean(b.zona);
     const edadTexto = clean(b.edad);
     const edad = parseEdad(edadTexto);
     const { plazo, valido: edadValida } = plazoPorEdad(edad);
 
-    // 29/12/2026: regla = caja neta > umbral Y >= MESES_MINIMOS (3) meses de retraso
-    const motivos: string[] = [];
+    // Alerta de viabilidad (caja neta): solo si llegan los importes; no descualifica
+    let alerta: string | null = null;
     let caja: number | null = null;
     let minimo: number | null = null;
-    let cajaOk = false;
     const vm = valores.valor_mercado, dp = valores.pendiente;
-    if (vm === null || dp === null || vm <= 0) {
-      const malos = [vm === null || vm <= 0 ? "valor de mercado" : null, dp === null ? "capital pendiente" : null].filter(Boolean);
-      motivos.push(`Revisar: no se pudo leer el importe (${malos.join(" y ")})`);
-    } else {
+    if (vm !== null && dp !== null && vm > 0) {
       caja = Math.round((vm - dp) * 100) / 100;
       minimo = Math.round(vm * umbral * 100) / 100;
-      cajaOk = caja > minimo;
-      if (!cajaOk) {
-        motivos.push(`Caja neta ${eur(caja)} no supera el ${Math.round(umbral * 100)} % del valor de mercado (${eur(minimo)})`);
+      if (!(caja > minimo)) {
+        alerta = `Caja neta ${eur(caja)} no supera el ${Math.round(umbral * 100)} % del valor de mercado (${eur(minimo)})`;
       }
+    } else if (clean(b.pendiente) || clean(b.valor_mercado)) {
+      alerta = "Revisar: no se pudo leer el importe";
     }
+    // 02/01/2027 (decision de Bruno): la unica condicion es tener MESES_MINIMOS (4) o mas meses de retraso
     const meses = parseMeses(b.meses_retraso);
-    let mesesOk = false;
-    if (meses === null) {
-      motivos.push("Revisar: no se pudieron leer los meses de retraso");
-    } else {
-      mesesOk = meses >= MESES_MINIMOS;
-      if (!mesesOk) motivos.push(`Solo ${meses} ${meses === 1 ? "mes" : "meses"} de retraso (mínimo ${MESES_MINIMOS})`);
-    }
-    // 30/12/2026 (decision de Bruno): todos los leads son aptos, sea cual sea su situacion.
-    //   Caja neta y meses solo se registran como alerta de viabilidad; ya no descualifican.
-    const cualificado: boolean = true;
-    const motivo: string | null = null;
+    const cualificado = meses !== null && meses >= MESES_MINIMOS;
+    let motivo: string | null = null;
+    if (meses === null) motivo = "Revisar: no se pudieron leer los meses de retraso";
+    else if (!cualificado) motivo = `Solo ${meses} ${meses === 1 ? "mes" : "meses"} de retraso (mínimo ${MESES_MINIMOS})`;
     const porEjecucion = enEjecucionHipotecaria(b.situacion);
 
     const respuestas: Record<string, unknown> = {
@@ -318,15 +298,32 @@ Deno.serve(async (req) => {
       respuestas[`Umbral ${Math.round(umbral * 100)} %`] = eur(minimo);
     }
     if (meses !== null) respuestas["Meses de retraso (leído)"] = String(meses);
-    if (porEjecucion) respuestas["Cualificado por"] = "Situación: en proceso de ejecución hipotecaria";
-    if (!porEjecucion && !(cajaOk && mesesOk)) respuestas["Alertas de viabilidad"] = motivos.join(" · ");
+    if (alerta) respuestas["Alertas de viabilidad"] = alerta;
     if (clean(b.campaign_name)) respuestas["Campaña"] = clean(b.campaign_name);
+
+    // 02/01/2027: lo que no llega va a la planilla como "0" (texto) o 1 (valor, capital pendiente y plazo)
+    const oCero = (v: unknown) => clean(v) || "0";
+    const datosPlanilla = {
+      puede_pagar: oCero(b.puede_pagar),
+      situacion: oCero(b.situacion),
+      importe_inicial: oCero(b.importe_inicial),
+      pagado: oCero(b.pagado),
+      pendiente: oCero(b.pendiente),
+      meses_retraso: oCero(b.meses_retraso),
+      valor_mercado: oCero(b.valor_mercado),
+      precio_vivienda: valores.valor_mercado || 1,
+      max_a_financiar: valores.pendiente || 1,
+      zona: zona || "0",
+      edad: edad ?? 0,
+      plazo: edadTexto ? plazo : 1,
+      ingresos: ingresos || "0",
+    };
 
     const resultado = {
       cualificado, por_ejecucion: porEjecucion, motivo, caja_neta: caja, umbral: minimo, valores,
       meses, zona, edad, plazo, ingresos,
     };
-    if (dry) return json({ ok: true, dry: true, ...resultado });
+    if (dry) return json({ ok: true, dry: true, ...resultado, planilla: datosPlanilla });
 
     const [lead] = await rest("embargados_leads", {
       method: "POST",
@@ -426,23 +423,7 @@ Deno.serve(async (req) => {
         nombre,
         telefono: telefonoInmolender(clean(b.telefono)),
         correo: clean(b.email) || CORREO_GENERICO,
-        puede_pagar: clean(b.puede_pagar),
-        situacion: clean(b.situacion),
-        importe_inicial: clean(b.importe_inicial),
-        pagado: clean(b.pagado),
-        pendiente: clean(b.pendiente),
-        meses_retraso: clean(b.meses_retraso),
-        valor_mercado: clean(b.valor_mercado),
-        // 11/11/2026: planilla "embargados a inmolender v2" (columnas de operación):
-        // Precio vivienda = valor de mercado y Max a Financiar = capital pendiente, en número; 0 si no se pudo leer
-        precio_vivienda: valores.valor_mercado ?? 0,
-        max_a_financiar: valores.pendiente ?? 0,
-        // 12/11/2026: Zona = respuesta real "¿Dónde vives actualmente?"; Plazo = 75 - edad (20 sin edad valida)
-        zona,
-        edad: edad ?? "",
-        plazo,
-        // 29/12/2026: ingresos del hogar, tal como se respondio
-        ingresos,
+        ...datosPlanilla,
         lead_id: lead.id,
       };
       let enCola = !enHorarioInmolender();
